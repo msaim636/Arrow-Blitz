@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../models/arrow.dart';
 import '../models/level.dart';
+import 'path_check.dart';
 
 /// Pure Dart procedural level generator and solver.
 ///
@@ -28,8 +29,9 @@ class LevelGenerator {
     required Set<GridCell> mask,
   }) {
     final safeLevel = levelNumber.clamp(1, totalLevels);
-    final maxLen = (gridSize <= 5 ? gridSize + 1 : 8 + ((safeLevel - 1) ~/ 25))
-        .clamp(3, 18);
+    final maxLen = gridSize <= 4
+        ? gridSize
+        : (gridSize <= 6 ? 5 : (7 + ((safeLevel - 1) ~/ 30)).clamp(7, 11));
 
     return generate(
       rows: gridSize,
@@ -39,6 +41,7 @@ class LevelGenerator {
       maxArrowLength: maxLen,
       includeBonusArrows: false,
       playableCells: mask,
+      complexityLevel: safeLevel,
     );
   }
 
@@ -47,13 +50,15 @@ class LevelGenerator {
   static Level generateForLevel(int levelNumber) {
     final safeLevel = levelNumber.clamp(1, totalLevels);
     final gridSize = gridSizeForLevel(safeLevel);
+    final maxLen = gridSize <= 4 ? gridSize : (gridSize <= 6 ? 5 : 10);
     return generate(
       rows: gridSize,
       columns: gridSize,
       seed: safeLevel,
       minArrowLength: 2,
-      maxArrowLength: gridSize <= 5 ? gridSize + 1 : 14,
+      maxArrowLength: maxLen,
       includeBonusArrows: false,
+      complexityLevel: safeLevel,
     );
   }
 
@@ -77,15 +82,17 @@ class LevelGenerator {
     required int columns,
     required int seed,
     int minArrowLength = 2,
-    int maxArrowLength = 16,
+    int maxArrowLength = 10,
     bool includeBonusArrows = false,
     Set<GridCell>? playableCells,
+    int complexityLevel = 1,
   }) {
-    // Build several candidates and keep the one with the best look: full
-    // coverage, long arrows and very few tiny 2-3 cell pieces.
+    // Build candidates and keep the one with 100% coverage, a balanced mix of
+    // short/medium/long arrows, and deeper dependency chains for level 50+.
     late Level best;
     var bestScore = double.negativeInfinity;
-    for (var attempt = 0; attempt < 8; attempt++) {
+    final attempts = complexityLevel >= 50 ? 6 : 5;
+    for (var attempt = 0; attempt < attempts; attempt++) {
       final candidate = _generateOnce(
         rows: rows,
         columns: columns,
@@ -94,7 +101,11 @@ class LevelGenerator {
         maxArrowLength: maxArrowLength,
         playableCells: playableCells,
       );
-      final score = _score(candidate, playableCells?.length ?? rows * columns);
+      final score = _score(
+        candidate,
+        playableCells?.length ?? rows * columns,
+        complexityLevel: complexityLevel,
+      );
       if (score > bestScore) {
         best = candidate;
         bestScore = score;
@@ -125,16 +136,43 @@ class LevelGenerator {
     return best;
   }
 
-  static double _score(Level level, int totalCells) {
+  static double _score(
+    Level level,
+    int totalCells, {
+    int complexityLevel = 1,
+  }) {
     if (level.arrows.isEmpty || totalCells == 0) return -1;
     var used = 0;
-    var short = 0;
+    var shortCount = 0;
+    var mediumCount = 0;
+    var longCount = 0;
+    var openingExits = 0;
+
     for (final a in level.arrows) {
       used += a.cells.length;
-      if (a.cells.length <= 3) short++;
+      if (a.cells.length <= 3) {
+        shortCount++;
+      } else if (a.cells.length <= 6) {
+        mediumCount++;
+      } else {
+        longCount++;
+      }
+      if (complexityLevel >= 50 && PathCheck.canExit(a, level)) {
+        openingExits++;
+      }
     }
-    final average = used / level.arrows.length;
-    return 3 * used / totalCells - short / level.arrows.length + average / 20;
+
+    final n = level.arrows.length;
+    // Reward 100% coverage, higher arrow count, and a mix of short/medium/long.
+    final coverage = used / totalCells;
+    final mixBonus =
+        (shortCount > 0 ? 0.3 : 0.0) +
+        (mediumCount > 0 ? 0.3 : 0.0) +
+        (longCount > 0 ? 0.3 : 0.0);
+    final openingPenalty =
+        complexityLevel >= 50 ? (openingExits / n) * 1.2 : 0.0;
+
+    return 4.0 * coverage + mixBonus + (n / totalCells) - openingPenalty;
   }
 
   static Level _generateOnce({
@@ -163,9 +201,22 @@ class LevelGenerator {
         (playableCells == null || playableCells.contains(c)) &&
         !occupied.contains(c);
 
-    // Long arrows first, shorter ones only to fill what is left.
-    for (final passMin in [7, 5, 3, minArrowLength]) {
-      // Interior first, so that outer arrows can still find a clear exit.
+    // Balanced passes: controlled long arrows, medium arrows, and short fillers
+    // so every board has many arrows in a mix of short, medium, and long sizes.
+    final passSpecs = maxArrowLength <= 4
+        ? [
+            (3, maxArrowLength, 0.45),
+            (minArrowLength, 2, 1.0),
+          ]
+        : [
+            (7, maxArrowLength, 0.30),
+            (4, 6, 0.65),
+            (2, 3, 1.0),
+            (minArrowLength, 2, 1.0),
+          ];
+
+    for (final (passMin, passMax, maxFillFraction) in passSpecs) {
+      if (passMin > passMax) continue;
       final depth = {
         for (final c in allCells)
           c: _edgeDistance(c, rows, columns) + rng.nextDouble() * 4,
@@ -174,6 +225,10 @@ class LevelGenerator {
         ..sort((a, b) => depth[b]!.compareTo(depth[a]!));
 
       for (final head in heads) {
+        if (allCells.isNotEmpty &&
+            occupied.length / allCells.length >= maxFillFraction) {
+          break;
+        }
         if (!free(head)) continue;
         final directions = List<ArrowDirection>.from(ArrowDirection.values)
           ..shuffle(rng);
@@ -182,7 +237,9 @@ class LevelGenerator {
           if (ray.any(occupied.contains)) continue;
 
           final target = math.max(
-              passMin, passMin + rng.nextInt(math.max(1, maxArrowLength - passMin + 1)));
+            passMin,
+            passMin + rng.nextInt(math.max(1, passMax - passMin + 1)),
+          );
           final body = <GridCell>[head];
           final used = <GridCell>{head};
           var travel = _opposite(dir);

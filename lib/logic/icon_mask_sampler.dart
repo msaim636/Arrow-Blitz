@@ -331,6 +331,206 @@ class IconMaskSampler {
         canvas.drawCircle(Offset(s * 0.50, s * 0.68), s * 0.24, paint);
         canvas.drawCircle(Offset(s * 0.50, s * 0.44), s * 0.16, paint);
         canvas.drawRect(Rect.fromLTWH(s * 0.44, s * 0.10, s * 0.12, s * 0.32), paint);
+      case CustomMaskShape.catFace:
+        canvas.drawCircle(Offset(s * 0.50, s * 0.56), s * 0.34, paint);
+        canvas.drawPath(
+          Path()
+            ..moveTo(s * 0.18, s * 0.46)
+            ..lineTo(s * 0.20, s * 0.12)
+            ..lineTo(s * 0.44, s * 0.30)
+            ..close(),
+          paint,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(s * 0.82, s * 0.46)
+            ..lineTo(s * 0.80, s * 0.12)
+            ..lineTo(s * 0.56, s * 0.30)
+            ..close(),
+          paint,
+        );
+      case CustomMaskShape.bearFace:
+        canvas.drawCircle(Offset(s * 0.50, s * 0.56), s * 0.34, paint);
+        canvas.drawCircle(Offset(s * 0.22, s * 0.26), s * 0.14, paint);
+        canvas.drawCircle(Offset(s * 0.78, s * 0.26), s * 0.14, paint);
+      case CustomMaskShape.bunnyFace:
+        canvas.drawCircle(Offset(s * 0.50, s * 0.62), s * 0.28, paint);
+        canvas.drawOval(Rect.fromLTWH(s * 0.28, s * 0.08, s * 0.16, s * 0.42), paint);
+        canvas.drawOval(Rect.fromLTWH(s * 0.56, s * 0.08, s * 0.16, s * 0.42), paint);
+      case CustomMaskShape.owl:
+        canvas.drawOval(Rect.fromLTWH(s * 0.20, s * 0.24, s * 0.60, s * 0.64), paint);
+        canvas.drawPath(
+          Path()
+            ..moveTo(s * 0.22, s * 0.34)
+            ..lineTo(s * 0.18, s * 0.12)
+            ..lineTo(s * 0.40, s * 0.26)
+            ..close(),
+          paint,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(s * 0.78, s * 0.34)
+            ..lineTo(s * 0.82, s * 0.12)
+            ..lineTo(s * 0.60, s * 0.26)
+            ..close(),
+          paint,
+        );
+      case CustomMaskShape.penguin:
+        canvas.drawOval(Rect.fromLTWH(s * 0.24, s * 0.26, s * 0.52, s * 0.64), paint);
+        canvas.drawCircle(Offset(s * 0.50, s * 0.24), s * 0.18, paint);
+        canvas.drawOval(Rect.fromLTWH(s * 0.10, s * 0.40, s * 0.18, s * 0.34), paint);
+        canvas.drawOval(Rect.fromLTWH(s * 0.72, s * 0.40, s * 0.18, s * 0.34), paint);
+      case CustomMaskShape.octopus:
+        canvas.drawCircle(Offset(s * 0.50, s * 0.36), s * 0.28, paint);
+        for (final x in [0.18, 0.36, 0.54, 0.72]) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(s * x, s * 0.54, s * 0.10, s * 0.36),
+              Radius.circular(s * 0.05),
+            ),
+            paint,
+          );
+        }
+      case CustomMaskShape.ghost:
+        canvas.drawCircle(Offset(s * 0.50, s * 0.38), s * 0.30, paint);
+        canvas.drawRect(Rect.fromLTWH(s * 0.20, s * 0.38, s * 0.60, s * 0.42), paint);
+        canvas.drawCircle(Offset(s * 0.30, s * 0.80), s * 0.10, paint);
+        canvas.drawCircle(Offset(s * 0.50, s * 0.80), s * 0.10, paint);
+        canvas.drawCircle(Offset(s * 0.70, s * 0.80), s * 0.10, paint);
+      case CustomMaskShape.alien:
+        canvas.drawOval(Rect.fromLTWH(s * 0.20, s * 0.24, s * 0.60, s * 0.62), paint);
+        canvas.drawRect(Rect.fromLTWH(s * 0.28, s * 0.08, s * 0.08, s * 0.20), paint);
+        canvas.drawRect(Rect.fromLTWH(s * 0.64, s * 0.08, s * 0.08, s * 0.20), paint);
+        canvas.drawCircle(Offset(s * 0.32, s * 0.08), s * 0.06, paint);
+        canvas.drawCircle(Offset(s * 0.68, s * 0.08), s * 0.06, paint);
+      case CustomMaskShape.duck:
+        canvas.drawOval(Rect.fromLTWH(s * 0.16, s * 0.44, s * 0.58, s * 0.40), paint);
+        canvas.drawCircle(Offset(s * 0.62, s * 0.30), s * 0.18, paint);
+        canvas.drawRect(Rect.fromLTWH(s * 0.74, s * 0.28, s * 0.18, s * 0.10), paint);
+      case CustomMaskShape.fox:
+        canvas.drawPath(
+          Path()
+            ..moveTo(s * 0.12, s * 0.50)
+            ..lineTo(s * 0.50, s * 0.86)
+            ..lineTo(s * 0.88, s * 0.50)
+            ..lineTo(s * 0.74, s * 0.16)
+            ..lineTo(s * 0.58, s * 0.36)
+            ..lineTo(s * 0.42, s * 0.36)
+            ..lineTo(s * 0.26, s * 0.16)
+            ..close(),
+          paint,
+        );
+      case CustomMaskShape.dino:
+        canvas.drawOval(Rect.fromLTWH(s * 0.22, s * 0.40, s * 0.46, s * 0.36), paint);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(s * 0.54, s * 0.14, s * 0.24, s * 0.40),
+            Radius.circular(s * 0.10),
+          ),
+          paint,
+        );
+        canvas.drawRect(Rect.fromLTWH(s * 0.10, s * 0.54, s * 0.20, s * 0.14), paint);
+        canvas.drawRect(Rect.fromLTWH(s * 0.28, s * 0.72, s * 0.12, s * 0.18), paint);
+        canvas.drawRect(Rect.fromLTWH(s * 0.50, s * 0.72, s * 0.12, s * 0.18), paint);
+      case CustomMaskShape.castle:
+        canvas.drawRect(Rect.fromLTWH(s * 0.14, s * 0.34, s * 0.72, s * 0.54), paint);
+        canvas.drawRect(Rect.fromLTWH(s * 0.14, s * 0.16, s * 0.18, s * 0.22), paint);
+        canvas.drawRect(Rect.fromLTWH(s * 0.41, s * 0.12, s * 0.18, s * 0.26), paint);
+        canvas.drawRect(Rect.fromLTWH(s * 0.68, s * 0.16, s * 0.18, s * 0.22), paint);
+      case CustomMaskShape.sailboat:
+        canvas.drawPath(
+          Path()
+            ..moveTo(s * 0.12, s * 0.66)
+            ..lineTo(s * 0.88, s * 0.66)
+            ..lineTo(s * 0.74, s * 0.86)
+            ..lineTo(s * 0.26, s * 0.86)
+            ..close(),
+          paint,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(s * 0.48, s * 0.10)
+            ..lineTo(s * 0.48, s * 0.62)
+            ..lineTo(s * 0.18, s * 0.62)
+            ..close(),
+          paint,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(s * 0.54, s * 0.20)
+            ..lineTo(s * 0.54, s * 0.62)
+            ..lineTo(s * 0.82, s * 0.62)
+            ..close(),
+          paint,
+        );
+      case CustomMaskShape.mushroom:
+        canvas.drawArc(
+          Rect.fromLTWH(s * 0.12, s * 0.14, s * 0.76, s * 0.68),
+          math.pi,
+          math.pi,
+          true,
+          paint,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(s * 0.36, s * 0.46, s * 0.28, s * 0.42),
+            Radius.circular(s * 0.08),
+          ),
+          paint,
+        );
+      case CustomMaskShape.rocket:
+        canvas.drawOval(Rect.fromLTWH(s * 0.32, s * 0.10, s * 0.36, s * 0.68), paint);
+        canvas.drawPath(
+          Path()
+            ..moveTo(s * 0.34, s * 0.50)
+            ..lineTo(s * 0.14, s * 0.80)
+            ..lineTo(s * 0.36, s * 0.74)
+            ..close(),
+          paint,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(s * 0.66, s * 0.50)
+            ..lineTo(s * 0.86, s * 0.80)
+            ..lineTo(s * 0.64, s * 0.74)
+            ..close(),
+          paint,
+        );
+      case CustomMaskShape.heart:
+        canvas.drawCircle(Offset(s * 0.32, s * 0.34), s * 0.20, paint);
+        canvas.drawCircle(Offset(s * 0.68, s * 0.34), s * 0.20, paint);
+        canvas.drawPath(
+          Path()
+            ..moveTo(s * 0.14, s * 0.42)
+            ..lineTo(s * 0.86, s * 0.42)
+            ..lineTo(s * 0.50, s * 0.88)
+            ..close(),
+          paint,
+        );
+      case CustomMaskShape.star:
+        final starPath = Path();
+        for (var i = 0; i < 10; i++) {
+          final r = i.isEven ? s * 0.42 : s * 0.19;
+          final a = -math.pi / 2 + i * math.pi / 5;
+          final pt = Offset(s * 0.50 + r * math.cos(a), s * 0.52 + r * math.sin(a));
+          if (i == 0) {
+            starPath.moveTo(pt.dx, pt.dy);
+          } else {
+            starPath.lineTo(pt.dx, pt.dy);
+          }
+        }
+        starPath.close();
+        canvas.drawPath(starPath, paint);
+      case CustomMaskShape.umbrella:
+        canvas.drawArc(
+          Rect.fromLTWH(s * 0.10, s * 0.14, s * 0.80, s * 0.72),
+          math.pi,
+          math.pi,
+          true,
+          paint,
+        );
+        canvas.drawRect(Rect.fromLTWH(s * 0.46, s * 0.48, s * 0.08, s * 0.40), paint);
+        canvas.drawRect(Rect.fromLTWH(s * 0.34, s * 0.80, s * 0.20, s * 0.08), paint);
     }
   }
 }

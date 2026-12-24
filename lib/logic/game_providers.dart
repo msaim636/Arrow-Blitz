@@ -164,9 +164,13 @@ class LevelsController extends Notifier<GameState> {
   static const int initialHints = 3;
 
   int _requestToken = 0;
+  Timer? _autoExitTimer;
 
   @override
   GameState build() {
+    ref.onDispose(() {
+      _autoExitTimer?.cancel();
+    });
     final unlocked = ref.read(progressProvider).unlockedLevel;
     return _createSyncLevelState(unlocked);
   }
@@ -191,6 +195,7 @@ class LevelsController extends Notifier<GameState> {
 
   /// Starts [levelNumber], sampling its icon mask asynchronously.
   void startLevel(int levelNumber) {
+    _autoExitTimer?.cancel();
     final safeLevel = levelNumber.clamp(1, LevelGenerator.totalLevels);
     final spec = mixedPatternForLevel(safeLevel);
     final token = ++_requestToken;
@@ -224,28 +229,9 @@ class LevelsController extends Notifier<GameState> {
   }
 
   void handleArrowExit(Arrow arrow) {
-    var remaining =
+    final remaining =
         state.level.arrows.where((a) => a.id != arrow.id).toList();
     final updatedRed = Set<String>.from(state.redArrowIds)..remove(arrow.id);
-
-    // Auto-exit any red blocked arrows whose exit path is now clear.
-    var autoExitedAny = true;
-    while (autoExitedAny && updatedRed.isNotEmpty) {
-      autoExitedAny = false;
-      final currentBoard = state.level.copyWith(arrows: remaining);
-      final toRemove = <String>{};
-      for (final candidate in remaining) {
-        if (updatedRed.contains(candidate.id) &&
-            PathCheck.canExit(candidate, currentBoard)) {
-          toRemove.add(candidate.id);
-        }
-      }
-      if (toRemove.isNotEmpty) {
-        remaining = remaining.where((a) => !toRemove.contains(a.id)).toList();
-        updatedRed.removeAll(toRemove);
-        autoExitedAny = true;
-      }
-    }
 
     state = state.copyWith(
       level: state.level.copyWith(arrows: remaining),
@@ -254,7 +240,57 @@ class LevelsController extends Notifier<GameState> {
     );
 
     if (remaining.isEmpty) {
+      _autoExitTimer?.cancel();
       ref.read(progressProvider.notifier).unlockNextLevel(state.levelNumber);
+      return;
+    }
+
+    if (updatedRed.isNotEmpty) {
+      _scheduleAutoExit();
+    }
+  }
+
+  void _scheduleAutoExit() {
+    _autoExitTimer?.cancel();
+    _autoExitTimer = Timer(const Duration(milliseconds: 340), () {
+      if (!ref.mounted) return;
+      stepAutoExit();
+    });
+  }
+
+  /// Removes a single unblocked red arrow (if any) and schedules the next one
+  /// sequentially so it never exits simultaneously with its obstacle.
+  void stepAutoExit() {
+    if (state.redArrowIds.isEmpty || state.level.arrows.isEmpty) return;
+
+    final currentBoard = state.level;
+    Arrow? unblockedRed;
+    for (final candidate in currentBoard.arrows) {
+      if (state.redArrowIds.contains(candidate.id) &&
+          PathCheck.canExit(candidate, currentBoard)) {
+        unblockedRed = candidate;
+        break;
+      }
+    }
+
+    if (unblockedRed == null) return;
+
+    final remaining =
+        currentBoard.arrows.where((a) => a.id != unblockedRed!.id).toList();
+    final updatedRed = Set<String>.from(state.redArrowIds)
+      ..remove(unblockedRed.id);
+
+    state = state.copyWith(
+      level: currentBoard.copyWith(arrows: remaining),
+      redArrowIds: updatedRed,
+      clearHighlight: state.highlightedArrowId == unblockedRed.id,
+    );
+
+    if (remaining.isEmpty) {
+      _autoExitTimer?.cancel();
+      ref.read(progressProvider.notifier).unlockNextLevel(state.levelNumber);
+    } else if (updatedRed.isNotEmpty) {
+      _scheduleAutoExit();
     }
   }
 
@@ -302,6 +338,7 @@ class RapidController extends Notifier<GameState> {
       kLevelPatterns.where((p) => p.columns <= 20).toList();
 
   Timer? _timer;
+  Timer? _autoExitTimer;
   int _boardSeed = 1;
   int _requestToken = 0;
 
@@ -309,6 +346,7 @@ class RapidController extends Notifier<GameState> {
   GameState build() {
     ref.onDispose(() {
       _timer?.cancel();
+      _autoExitTimer?.cancel();
     });
     return _createInitialState(seed: 1);
   }
@@ -342,6 +380,7 @@ class RapidController extends Notifier<GameState> {
 
   void startRapid({int? seed, bool startTimer = true}) {
     _timer?.cancel();
+    _autoExitTimer?.cancel();
     _boardSeed = seed ?? DateTime.now().millisecondsSinceEpoch;
     final token = ++_requestToken;
     state = _createInitialState(seed: _boardSeed);
@@ -396,6 +435,7 @@ class RapidController extends Notifier<GameState> {
 
   void stopTimer() {
     _timer?.cancel();
+    _autoExitTimer?.cancel();
   }
 
   void tick() {
@@ -410,61 +450,96 @@ class RapidController extends Notifier<GameState> {
   void handleArrowExit(Arrow arrow) {
     if (state.isPaused || state.isGameOver) return;
 
-    var addedTime = arrow.isBonus ? bonusExitSeconds : 0;
-    var remaining =
+    final addedTime = arrow.isBonus ? bonusExitSeconds : 0;
+    final remaining =
         state.level.arrows.where((a) => a.id != arrow.id).toList();
     final updatedRed = Set<String>.from(state.redArrowIds)..remove(arrow.id);
 
-    // Auto-exit any red blocked arrows whose exit path is now clear.
-    var autoExitedAny = true;
-    while (autoExitedAny && updatedRed.isNotEmpty) {
-      autoExitedAny = false;
-      final currentBoard = state.level.copyWith(arrows: remaining);
-      final toRemove = <String>{};
-      for (final candidate in remaining) {
-        if (updatedRed.contains(candidate.id) &&
-            PathCheck.canExit(candidate, currentBoard)) {
-          toRemove.add(candidate.id);
-          if (candidate.isBonus) {
-            addedTime += bonusExitSeconds;
-          }
-        }
-      }
-      if (toRemove.isNotEmpty) {
-        remaining = remaining.where((a) => !toRemove.contains(a.id)).toList();
-        updatedRed.removeAll(toRemove);
-        autoExitedAny = true;
-      }
-    }
-
     if (remaining.isEmpty) {
-      final nextBoardCount = state.boardCount + 1;
-      _boardSeed += 1;
-      final spec = _pickPattern(_boardSeed);
-      final nextBoard = LevelGenerator.generate(
-        rows: spec.columns,
-        columns: spec.columns,
-        seed: _boardSeed,
-        minArrowLength: 2,
-        maxArrowLength: 12,
-        includeBonusArrows: true,
-      );
-      state = state.copyWith(
-        timeSeconds: state.timeSeconds + addedTime,
-        boardCount: nextBoardCount,
-        level: nextBoard,
-        initialLevel: nextBoard,
-        levelNumber: _boardSeed,
-        redArrowIds: const {},
-      );
-      final token = ++_requestToken;
-      unawaited(_loadRapidPattern(_boardSeed, token));
+      _autoExitTimer?.cancel();
+      _advanceRapidBoard(addedTime);
     } else {
       state = state.copyWith(
         timeSeconds: state.timeSeconds + addedTime,
         level: state.level.copyWith(arrows: remaining),
         redArrowIds: updatedRed,
       );
+      if (updatedRed.isNotEmpty) {
+        _scheduleAutoExit();
+      }
+    }
+  }
+
+  void _advanceRapidBoard(int addedTime) {
+    final nextBoardCount = state.boardCount + 1;
+    _boardSeed += 1;
+    final spec = _pickPattern(_boardSeed);
+    final nextBoard = LevelGenerator.generate(
+      rows: spec.columns,
+      columns: spec.columns,
+      seed: _boardSeed,
+      minArrowLength: 2,
+      maxArrowLength: 12,
+      includeBonusArrows: true,
+    );
+    state = state.copyWith(
+      timeSeconds: state.timeSeconds + addedTime,
+      boardCount: nextBoardCount,
+      level: nextBoard,
+      initialLevel: nextBoard,
+      levelNumber: _boardSeed,
+      redArrowIds: const {},
+    );
+    final token = ++_requestToken;
+    unawaited(_loadRapidPattern(_boardSeed, token));
+  }
+
+  void _scheduleAutoExit() {
+    _autoExitTimer?.cancel();
+    _autoExitTimer = Timer(const Duration(milliseconds: 340), () {
+      if (!ref.mounted) return;
+      stepAutoExit();
+    });
+  }
+
+  void stepAutoExit() {
+    if (state.isPaused ||
+        state.isGameOver ||
+        state.redArrowIds.isEmpty ||
+        state.level.arrows.isEmpty) {
+      return;
+    }
+
+    final currentBoard = state.level;
+    Arrow? unblockedRed;
+    for (final candidate in currentBoard.arrows) {
+      if (state.redArrowIds.contains(candidate.id) &&
+          PathCheck.canExit(candidate, currentBoard)) {
+        unblockedRed = candidate;
+        break;
+      }
+    }
+
+    if (unblockedRed == null) return;
+
+    final addedTime = unblockedRed.isBonus ? bonusExitSeconds : 0;
+    final remaining =
+        currentBoard.arrows.where((a) => a.id != unblockedRed!.id).toList();
+    final updatedRed = Set<String>.from(state.redArrowIds)
+      ..remove(unblockedRed.id);
+
+    if (remaining.isEmpty) {
+      _autoExitTimer?.cancel();
+      _advanceRapidBoard(addedTime);
+    } else {
+      state = state.copyWith(
+        timeSeconds: state.timeSeconds + addedTime,
+        level: currentBoard.copyWith(arrows: remaining),
+        redArrowIds: updatedRed,
+      );
+      if (updatedRed.isNotEmpty) {
+        _scheduleAutoExit();
+      }
     }
   }
 

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Optional custom vector silhouette drawn onto the offscreen mask canvas.
+/// Original vector drawings & cartoon character silhouettes (no emojis).
 enum CustomMaskShape {
   none,
   crown,
@@ -16,6 +16,24 @@ enum CustomMaskShape {
   whale,
   cactus,
   guitar,
+  catFace,
+  bearFace,
+  bunnyFace,
+  owl,
+  penguin,
+  octopus,
+  ghost,
+  alien,
+  duck,
+  fox,
+  dino,
+  castle,
+  sailboat,
+  mushroom,
+  rocket,
+  heart,
+  star,
+  umbrella,
 }
 
 /// Metadata for a single level pattern.
@@ -391,31 +409,140 @@ List<PatternSpec> _buildMixedPatterns() {
     ...interleave(superHard, 7),
   ];
 
+  // Cartoon characters & original drawings cycled across levels 5..250.
+  const customShapes = <CustomMaskShape>[
+    CustomMaskShape.catFace,
+    CustomMaskShape.butterfly,
+    CustomMaskShape.rocket,
+    CustomMaskShape.bearFace,
+    CustomMaskShape.tree,
+    CustomMaskShape.owl,
+    CustomMaskShape.crown,
+    CustomMaskShape.penguin,
+    CustomMaskShape.castle,
+    CustomMaskShape.bunnyFace,
+    CustomMaskShape.sailboat,
+    CustomMaskShape.octopus,
+    CustomMaskShape.mushroom,
+    CustomMaskShape.ghost,
+    CustomMaskShape.dino,
+    CustomMaskShape.fox,
+    CustomMaskShape.whale,
+    CustomMaskShape.alien,
+    CustomMaskShape.duck,
+    CustomMaskShape.elephant,
+    CustomMaskShape.heart,
+    CustomMaskShape.star,
+    CustomMaskShape.fish,
+    CustomMaskShape.apple,
+    CustomMaskShape.bird,
+    CustomMaskShape.cactus,
+    CustomMaskShape.guitar,
+    CustomMaskShape.robot,
+    CustomMaskShape.umbrella,
+  ];
+
   // Apply progressive grid sizes starting from 3x3 (Level 1), 4x4 (Level 2),
-  // 5x5 (Level 3), 6x6 (Level 4), ..., up to 32x32.
+  // ramping steeply by Level 50 (26x26+) and up to 32x32.
   return [
     for (var i = 0; i < raw.length; i++)
       PatternSpec(
         level: raw[i].level,
-        name: raw[i].name,
+        name: (i + 1) >= 5 ? _shapeDisplayName(customShapes[i % customShapes.length]) : raw[i].name,
         icon: raw[i].icon,
-        columns: _progressiveColumns(i + 1, raw[i].columns),
-        difficulty: raw[i].difficulty,
-        customShape: raw[i].customShape,
+        columns: _progressiveColumns(i + 1),
+        difficulty: _progressiveDifficulty(i + 1),
+        customShape: (i + 1) <= 4
+            ? CustomMaskShape.none
+            : customShapes[i % customShapes.length],
       ),
   ];
 }
 
-int _progressiveColumns(int levelNum, int baseColumns) {
+String _progressiveDifficulty(int levelNum) {
+  if (levelNum <= 15) return 'Easy';
+  if (levelNum <= 49) return 'Medium';
+  if (levelNum <= 120) return 'Hard';
+  return 'Super Hard';
+}
+
+String _shapeDisplayName(CustomMaskShape shape) {
+  switch (shape) {
+    case CustomMaskShape.none:
+      return 'Classic';
+    case CustomMaskShape.crown:
+      return 'Crown';
+    case CustomMaskShape.butterfly:
+      return 'Butterfly';
+    case CustomMaskShape.fish:
+      return 'Fish';
+    case CustomMaskShape.apple:
+      return 'Apple';
+    case CustomMaskShape.tree:
+      return 'Pine Tree';
+    case CustomMaskShape.robot:
+      return 'Robot';
+    case CustomMaskShape.elephant:
+      return 'Elephant';
+    case CustomMaskShape.bird:
+      return 'Bird';
+    case CustomMaskShape.atSign:
+      return '@ Sign';
+    case CustomMaskShape.abcLetters:
+      return 'ABC';
+    case CustomMaskShape.whale:
+      return 'Whale';
+    case CustomMaskShape.cactus:
+      return 'Cactus';
+    case CustomMaskShape.guitar:
+      return 'Guitar';
+    case CustomMaskShape.catFace:
+      return 'Cat';
+    case CustomMaskShape.bearFace:
+      return 'Bear';
+    case CustomMaskShape.bunnyFace:
+      return 'Bunny';
+    case CustomMaskShape.owl:
+      return 'Owl';
+    case CustomMaskShape.penguin:
+      return 'Penguin';
+    case CustomMaskShape.octopus:
+      return 'Octopus';
+    case CustomMaskShape.ghost:
+      return 'Ghost';
+    case CustomMaskShape.alien:
+      return 'Alien';
+    case CustomMaskShape.duck:
+      return 'Duck';
+    case CustomMaskShape.fox:
+      return 'Fox';
+    case CustomMaskShape.dino:
+      return 'Dino';
+    case CustomMaskShape.castle:
+      return 'Castle';
+    case CustomMaskShape.sailboat:
+      return 'Sailboat';
+    case CustomMaskShape.mushroom:
+      return 'Mushroom';
+    case CustomMaskShape.rocket:
+      return 'Rocket';
+    case CustomMaskShape.heart:
+      return 'Heart';
+    case CustomMaskShape.star:
+      return 'Star';
+    case CustomMaskShape.umbrella:
+      return 'Umbrella';
+  }
+}
+
+int _progressiveColumns(int levelNum) {
   if (levelNum == 1) return 3;
   if (levelNum == 2) return 4;
   if (levelNum == 3) return 5;
   if (levelNum == 4) return 6;
-  if (levelNum == 5) return 7;
-  if (levelNum == 6) return 8;
-  if (levelNum == 7) return 9;
-  if (levelNum == 8) return 10;
-  if (levelNum == 9) return 12;
-  if (levelNum == 10) return 14;
-  return baseColumns;
+  if (levelNum <= 10) return 7 + (levelNum - 5); // 7..12
+  if (levelNum <= 25) return 14 + ((levelNum - 11) ~/ 4); // 14..17
+  if (levelNum <= 49) return 18 + ((levelNum - 26) ~/ 4); // 18..23
+  if (levelNum <= 120) return 26;
+  return 32;
 }

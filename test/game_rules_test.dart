@@ -74,7 +74,7 @@ void main() {
       expect(prefs.getInt(StorageKeys.unlockedLevel), 2);
     });
 
-    test('blocked arrow stays red and auto-exits when obstacle is removed', () async {
+    test('blocked arrow stays red and auto-exits sequentially after obstacle clears', () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       final container = ProviderContainer(
@@ -83,7 +83,7 @@ void main() {
       addTearDown(container.dispose);
 
       final controller = container.read(levelsProvider.notifier);
-      controller.startLevel(1);
+      controller.startLevel(2);
 
       final state = container.read(levelsProvider);
       final blocked = state.level.arrows.firstWhere(
@@ -98,19 +98,38 @@ void main() {
           isTrue,
         );
 
-        // Exit all other solvable arrows until blocked is unblocked & auto-exits.
-        while (container
-            .read(levelsProvider)
-            .level
-            .arrows
-            .any((a) => a.id == blocked.id)) {
+        // Exit all other solvable arrows; blocked should NOT exit in the same frame.
+        while (true) {
           final current = container.read(levelsProvider);
+          if (PathCheck.canExit(blocked, current.level)) {
+            break;
+          }
           final solvable = current.level.arrows.firstWhere(
             (a) => PathCheck.canExit(a, current.level),
           );
           controller.handleArrowExit(solvable);
         }
 
+        // Immediately after blocker exits, red arrow is still on board waiting its turn.
+        expect(
+          container
+              .read(levelsProvider)
+              .level
+              .arrows
+              .any((a) => a.id == blocked.id),
+          isTrue,
+        );
+
+        // After the obstacle finishes exiting (stepAutoExit), red arrow exits.
+        controller.stepAutoExit();
+        expect(
+          container
+              .read(levelsProvider)
+              .level
+              .arrows
+              .any((a) => a.id == blocked.id),
+          isFalse,
+        );
         expect(
           container.read(levelsProvider).redArrowIds.contains(blocked.id),
           isFalse,
