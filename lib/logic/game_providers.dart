@@ -216,6 +216,7 @@ class LevelsController extends Notifier<GameState> {
     final generated = LevelGenerator.generateForPattern(
       levelNumber: levelNumber,
       gridSize: mask.gridSize,
+      rows: mask.rows,
       mask: mask.cells,
     );
 

@@ -56,21 +56,24 @@ void main() {
       await tester.runAsync(() async {
         await _loadMaterialIconsFont();
 
-        for (final spec in kLevelPatterns) {
+        for (var levelNum = 1; levelNum <= LevelGenerator.totalLevels; levelNum++) {
+          final spec = mixedPatternForLevel(levelNum);
           final mask = await IconMaskSampler.samplePattern(spec);
           expect(
             mask.cells,
             isNotEmpty,
-            reason: 'Level ${spec.level} (${spec.name}) produced empty mask',
+            reason: 'Level $levelNum (${spec.name}) produced empty mask',
           );
 
           final level = LevelGenerator.generateForPattern(
-            levelNumber: spec.level,
+            levelNumber: levelNum,
             gridSize: mask.gridSize,
+            rows: mask.rows,
             mask: mask.cells,
           );
 
-          expect(level.rows, level.columns);
+          expect(level.rows, mask.rows);
+          expect(level.columns, mask.gridSize);
           expect(
             level.arrows,
             isNotEmpty,

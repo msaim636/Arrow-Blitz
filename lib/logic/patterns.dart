@@ -44,6 +44,7 @@ class PatternSpec {
     required this.icon,
     required this.columns,
     required this.difficulty,
+    this.rows,
     this.customShape = CustomMaskShape.none,
   });
 
@@ -51,6 +52,7 @@ class PatternSpec {
   final String name;
   final IconData icon;
   final int columns;
+  final int? rows;
   final String difficulty;
   final CustomMaskShape customShape;
 }
@@ -442,17 +444,22 @@ List<PatternSpec> _buildMixedPatterns() {
     CustomMaskShape.umbrella,
   ];
 
-  // Apply progressive grid sizes starting from 3x3 (Level 1), 4x4 (Level 2),
-  // ramping steeply by Level 50 (26x26+) and up to 32x32.
+  // Apply progressive grid sizes for Levels 1..199 (3x3 up to 30x30),
+  // and full-screen portrait rectangular grids for Levels 200..250.
   return [
     for (var i = 0; i < raw.length; i++)
       PatternSpec(
         level: raw[i].level,
-        name: (i + 1) >= 5 ? _shapeDisplayName(customShapes[i % customShapes.length]) : raw[i].name,
+        name: (i + 1) >= 200
+            ? 'Full Grid'
+            : (i + 1) >= 5
+                ? _shapeDisplayName(customShapes[i % customShapes.length])
+                : raw[i].name,
         icon: raw[i].icon,
         columns: _progressiveColumns(i + 1),
+        rows: (i + 1) >= 200 ? _fullScreenRows(i + 1) : null,
         difficulty: _progressiveDifficulty(i + 1),
-        customShape: (i + 1) <= 4
+        customShape: ((i + 1) <= 4 || (i + 1) >= 200)
             ? CustomMaskShape.none
             : customShapes[i % customShapes.length],
       ),
@@ -463,7 +470,8 @@ String _progressiveDifficulty(int levelNum) {
   if (levelNum <= 15) return 'Easy';
   if (levelNum <= 49) return 'Medium';
   if (levelNum <= 120) return 'Hard';
-  return 'Super Hard';
+  if (levelNum < 200) return 'Expert';
+  return 'Master';
 }
 
 String _shapeDisplayName(CustomMaskShape shape) {
@@ -544,5 +552,12 @@ int _progressiveColumns(int levelNum) {
   if (levelNum <= 25) return 14 + ((levelNum - 11) ~/ 4); // 14..17
   if (levelNum <= 49) return 18 + ((levelNum - 26) ~/ 4); // 18..23
   if (levelNum <= 120) return 26;
-  return 32;
+  if (levelNum < 200) return 30;
+  // Levels 200..250: full-screen portrait grids (22..26 columns x 34..40 rows).
+  return 22 + ((levelNum - 200) ~/ 12);
+}
+
+int _fullScreenRows(int levelNum) {
+  final cols = _progressiveColumns(levelNum);
+  return (cols * 1.55).round();
 }

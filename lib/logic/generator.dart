@@ -27,14 +27,16 @@ class LevelGenerator {
     required int levelNumber,
     required int gridSize,
     required Set<GridCell> mask,
+    int? rows,
   }) {
     final safeLevel = levelNumber.clamp(1, totalLevels);
+    final actualRows = rows ?? gridSize;
     final maxLen = gridSize <= 4
         ? gridSize
         : (gridSize <= 6 ? 5 : (7 + ((safeLevel - 1) ~/ 30)).clamp(7, 11));
 
     return generate(
-      rows: gridSize,
+      rows: actualRows,
       columns: gridSize,
       seed: safeLevel,
       minArrowLength: 2,

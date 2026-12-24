@@ -7,14 +7,16 @@ import 'package:flutter/material.dart';
 import '../models/arrow.dart';
 import 'patterns.dart';
 
-/// Result of sampling an [IconData] onto a square grid.
+/// Result of sampling an [IconData] or custom shape onto a grid.
 class SampledMask {
   const SampledMask({
     required this.gridSize,
     required this.cells,
-  });
+    int? rows,
+  }) : rows = rows ?? gridSize;
 
   final int gridSize;
+  final int rows;
   final Set<GridCell> cells;
 }
 
@@ -30,15 +32,17 @@ class IconMaskSampler {
   /// If the rendered mask has too few playable cells to form a recognizable
   /// puzzle, [columns] is automatically increased for that level.
   static Future<SampledMask> samplePattern(PatternSpec spec) async {
-    // Early practice levels (1..4) use full grids (3x3, 4x4, 5x5, 6x6)
-    // where every single dot has an arrow.
-    if (spec.level <= 4 || spec.columns <= 6) {
-      final size = spec.columns;
+    // Full-screen rectangular grids (Levels 200..250) and early practice grids
+    // (3x3..6x6) use every cell on the board with zero empty dots.
+    if (spec.rows != null || spec.columns <= 6) {
+      final cols = spec.columns;
+      final rows = spec.rows ?? cols;
       return SampledMask(
-        gridSize: size,
+        gridSize: cols,
+        rows: rows,
         cells: {
-          for (var r = 0; r < size; r++)
-            for (var c = 0; c < size; c++) GridCell(r, c),
+          for (var r = 0; r < rows; r++)
+            for (var c = 0; c < cols; c++) GridCell(r, c),
         },
       );
     }
