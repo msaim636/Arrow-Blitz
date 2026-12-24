@@ -1,6 +1,24 @@
 import 'package:flutter/material.dart';
 
-/// Metadata for a single level pattern from docs/PATTERNS.md.
+/// Optional custom vector silhouette drawn onto the offscreen mask canvas.
+enum CustomMaskShape {
+  none,
+  crown,
+  butterfly,
+  fish,
+  apple,
+  tree,
+  robot,
+  elephant,
+  bird,
+  atSign,
+  abcLetters,
+  whale,
+  cactus,
+  guitar,
+}
+
+/// Metadata for a single level pattern.
 class PatternSpec {
   const PatternSpec({
     required this.level,
@@ -8,6 +26,7 @@ class PatternSpec {
     required this.icon,
     required this.columns,
     required this.difficulty,
+    this.customShape = CustomMaskShape.none,
   });
 
   final int level;
@@ -15,6 +34,7 @@ class PatternSpec {
   final IconData icon;
   final int columns;
   final String difficulty;
+  final CustomMaskShape customShape;
 }
 
 /// All 250 level patterns in exact order (Levels 1 to 250).
@@ -326,11 +346,45 @@ List<PatternSpec> _buildMixedPatterns() {
     return result;
   }
 
-  // Keep level 1 (Favorite) and level 2 (Star) at the front of Easy.
-  final easyRest = interleave(easy.sublist(2), 5);
+  // Featured early levels mixing classic silhouettes (Heart, Star, Butterfly,
+  // Tree, Dove, Elephant, Fish, Apple, Cactus, etc.) using unique entries from
+  // kLevelPatterns so all 250 levels remain a 1-to-1 permutation.
+  final featuredIndices = <int, CustomMaskShape>{
+    0: CustomMaskShape.none, // 1: Favorite (Heart)
+    1: CustomMaskShape.none, // 2: Star
+    31: CustomMaskShape.butterfly, // Emoji Nature -> Butterfly
+    36: CustomMaskShape.tree, // Park -> Tree
+    49: CustomMaskShape.bird, // Flutter Dash -> Dove
+    29: CustomMaskShape.elephant, // Pets -> Elephant
+    42: CustomMaskShape.whale, // Waves -> Whale
+    33: CustomMaskShape.apple, // Eco -> Apple
+    34: CustomMaskShape.cactus, // Spa -> Cactus
+    9: CustomMaskShape.none, // Bolt
+    11: CustomMaskShape.none, // Cloud
+    14: CustomMaskShape.none, // Ac Unit
+    15: CustomMaskShape.none, // Local Fire Department
+  };
+
+  final signatureEasy = <PatternSpec>[
+    for (final entry in featuredIndices.entries)
+      PatternSpec(
+        level: easy[entry.key].level,
+        name: easy[entry.key].name,
+        icon: easy[entry.key].icon,
+        columns: easy[entry.key].columns,
+        difficulty: easy[entry.key].difficulty,
+        customShape: entry.value,
+      ),
+  ];
+
+  final remainingEasy = <PatternSpec>[
+    for (var i = 0; i < easy.length; i++)
+      if (!featuredIndices.containsKey(i)) easy[i],
+  ];
+
+  final easyRest = interleave(remainingEasy, 5);
   return [
-    easy[0],
-    easy[1],
+    ...signatureEasy,
     ...easyRest,
     ...interleave(medium, 6),
     ...interleave(hard, 7),

@@ -50,7 +50,7 @@ void main() {
 
     await tester.tap(find.text('Levels'));
     await tester.pumpAndSettle();
-    expect(find.text('Level 1'), findsOneWidget);
+    expect(find.textContaining('Level 1'), findsOneWidget);
 
     // Trigger 3 wrong taps to reach Game Over.
     final controller = container.read(levelsProvider.notifier);
@@ -64,6 +64,6 @@ void main() {
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Level 1'), findsOneWidget);
+    expect(find.textContaining('Level 1'), findsOneWidget);
   });
 }

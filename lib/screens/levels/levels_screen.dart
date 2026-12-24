@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants.dart';
 import '../../core/feedback_service.dart';
 import '../../logic/game_providers.dart';
+import '../../logic/patterns.dart';
 import '../../models/game_state.dart';
 import '../../widgets/board_painter.dart';
 import '../../widgets/hearts.dart';
@@ -111,7 +112,7 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
                   ),
                   const Spacer(),
                   Text(
-                    'Level ${gameState.levelNumber}',
+                    'Level ${gameState.levelNumber} · ${mixedPatternForLevel(gameState.levelNumber).name}',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const Spacer(),

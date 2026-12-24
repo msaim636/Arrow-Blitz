@@ -30,18 +30,19 @@ class IconMaskSampler {
   /// If the rendered mask has too few playable cells to form a recognizable
   /// puzzle, [columns] is automatically increased for that level.
   static Future<SampledMask> samplePattern(PatternSpec spec) async {
-    final cacheKey = '${spec.level}_${spec.columns}_${spec.icon.codePoint}';
+    final cacheKey =
+        '${spec.level}_${spec.columns}_${spec.icon.codePoint}_${spec.customShape.name}';
     final cached = _cache[cacheKey];
     if (cached != null) return cached;
 
     var cols = spec.columns;
-    var result = await _sampleAtSize(spec.icon, cols);
+    var result = await _sampleAtSize(spec, cols);
 
     // If too few cells were captured (e.g. very thin icon), increase columns.
     final minDesiredCells = math.max(24, (cols * cols * 0.14).round());
     if (result.length < minDesiredCells) {
       cols += 4;
-      final retry = await _sampleAtSize(spec.icon, cols, threshold: 0.18);
+      final retry = await _sampleAtSize(spec, cols, threshold: 0.18);
       if (retry.length > result.length) {
         result = retry;
       }
@@ -58,7 +59,7 @@ class IconMaskSampler {
   }
 
   static Future<Set<GridCell>> _sampleAtSize(
-    IconData icon,
+    PatternSpec spec,
     int gridSize, {
     double threshold = 0.28,
   }) async {
@@ -71,22 +72,27 @@ class IconMaskSampler {
       Rect.fromLTWH(0, 0, pixelSize.toDouble(), pixelSize.toDouble()),
     );
 
-    final textPainter = TextPainter(
-      textDirection: TextDirection.ltr,
-      text: TextSpan(
-        text: String.fromCharCode(icon.codePoint),
-        style: TextStyle(
-          fontSize: pixelSize * 0.86,
-          fontFamily: icon.fontFamily,
-          package: icon.fontPackage,
-          color: const Color(0xFF000000),
+    if (spec.customShape != CustomMaskShape.none) {
+      _paintCustomShape(canvas, pixelSize.toDouble(), spec.customShape);
+    } else {
+      final icon = spec.icon;
+      final textPainter = TextPainter(
+        textDirection: TextDirection.ltr,
+        text: TextSpan(
+          text: String.fromCharCode(icon.codePoint),
+          style: TextStyle(
+            fontSize: pixelSize * 0.86,
+            fontFamily: icon.fontFamily,
+            package: icon.fontPackage,
+            color: const Color(0xFF000000),
+          ),
         ),
-      ),
-    )..layout();
+      )..layout();
 
-    final dx = (pixelSize - textPainter.width) / 2;
-    final dy = (pixelSize - textPainter.height) / 2;
-    textPainter.paint(canvas, Offset(dx, dy));
+      final dx = (pixelSize - textPainter.width) / 2;
+      final dy = (pixelSize - textPainter.height) / 2;
+      textPainter.paint(canvas, Offset(dx, dy));
+    }
 
     final picture = recorder.endRecording();
     final image = await picture.toImage(pixelSize, pixelSize);
@@ -148,5 +154,170 @@ class IconMaskSampler {
               radius)
             GridCell(r, c),
     };
+  }
+
+  static void _paintCustomShape(
+    Canvas canvas,
+    double s,
+    CustomMaskShape shape,
+  ) {
+    final paint = Paint()
+      ..color = const Color(0xFF000000)
+      ..style = PaintingStyle.fill;
+
+    switch (shape) {
+      case CustomMaskShape.none:
+        return;
+      case CustomMaskShape.crown:
+        final p = Path()
+          ..moveTo(s * 0.10, s * 0.82)
+          ..lineTo(s * 0.10, s * 0.28)
+          ..lineTo(s * 0.30, s * 0.52)
+          ..lineTo(s * 0.50, s * 0.20)
+          ..lineTo(s * 0.70, s * 0.52)
+          ..lineTo(s * 0.90, s * 0.28)
+          ..lineTo(s * 0.90, s * 0.82)
+          ..close();
+        canvas.drawPath(p, paint);
+      case CustomMaskShape.butterfly:
+        // Symmetric upper and lower wings + center body
+        canvas.drawOval(Rect.fromLTWH(s * 0.10, s * 0.14, s * 0.36, s * 0.40), paint);
+        canvas.drawOval(Rect.fromLTWH(s * 0.54, s * 0.14, s * 0.36, s * 0.40), paint);
+        canvas.drawOval(Rect.fromLTWH(s * 0.16, s * 0.50, s * 0.30, s * 0.36), paint);
+        canvas.drawOval(Rect.fromLTWH(s * 0.54, s * 0.50, s * 0.30, s * 0.36), paint);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(s * 0.44, s * 0.18, s * 0.12, s * 0.66),
+            Radius.circular(s * 0.06),
+          ),
+          paint,
+        );
+      case CustomMaskShape.fish:
+        canvas.drawOval(Rect.fromLTWH(s * 0.10, s * 0.24, s * 0.62, s * 0.52), paint);
+        final tail = Path()
+          ..moveTo(s * 0.68, s * 0.50)
+          ..lineTo(s * 0.92, s * 0.24)
+          ..lineTo(s * 0.92, s * 0.76)
+          ..close();
+        canvas.drawPath(tail, paint);
+      case CustomMaskShape.apple:
+        canvas.drawOval(Rect.fromLTWH(s * 0.14, s * 0.26, s * 0.42, s * 0.62), paint);
+        canvas.drawOval(Rect.fromLTWH(s * 0.44, s * 0.26, s * 0.42, s * 0.62), paint);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(s * 0.46, s * 0.08, s * 0.08, s * 0.22),
+            Radius.circular(s * 0.04),
+          ),
+          paint,
+        );
+      case CustomMaskShape.tree:
+        final t1 = Path()
+          ..moveTo(s * 0.50, s * 0.08)
+          ..lineTo(s * 0.20, s * 0.44)
+          ..lineTo(s * 0.80, s * 0.44)
+          ..close();
+        final t2 = Path()
+          ..moveTo(s * 0.50, s * 0.28)
+          ..lineTo(s * 0.12, s * 0.72)
+          ..lineTo(s * 0.88, s * 0.72)
+          ..close();
+        canvas.drawPath(t1, paint);
+        canvas.drawPath(t2, paint);
+        canvas.drawRect(Rect.fromLTWH(s * 0.40, s * 0.70, s * 0.20, s * 0.22), paint);
+      case CustomMaskShape.robot:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(s * 0.24, s * 0.16, s * 0.52, s * 0.30),
+            Radius.circular(s * 0.06),
+          ),
+          paint,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(s * 0.16, s * 0.48, s * 0.68, s * 0.38),
+            Radius.circular(s * 0.08),
+          ),
+          paint,
+        );
+        canvas.drawRect(Rect.fromLTWH(s * 0.46, s * 0.06, s * 0.08, s * 0.12), paint);
+      case CustomMaskShape.elephant:
+        canvas.drawOval(Rect.fromLTWH(s * 0.14, s * 0.24, s * 0.54, s * 0.52), paint);
+        canvas.drawCircle(Offset(s * 0.70, s * 0.40), s * 0.18, paint);
+        canvas.drawRect(Rect.fromLTWH(s * 0.22, s * 0.66, s * 0.14, s * 0.24), paint);
+        canvas.drawRect(Rect.fromLTWH(s * 0.48, s * 0.66, s * 0.14, s * 0.24), paint);
+        canvas.drawRect(Rect.fromLTWH(s * 0.80, s * 0.42, s * 0.10, s * 0.34), paint);
+      case CustomMaskShape.bird:
+        canvas.drawOval(Rect.fromLTWH(s * 0.22, s * 0.40, s * 0.52, s * 0.38), paint);
+        final wing = Path()
+          ..moveTo(s * 0.36, s * 0.46)
+          ..lineTo(s * 0.22, s * 0.12)
+          ..lineTo(s * 0.62, s * 0.36)
+          ..close();
+        canvas.drawPath(wing, paint);
+        canvas.drawCircle(Offset(s * 0.74, s * 0.36), s * 0.14, paint);
+      case CustomMaskShape.atSign:
+      case CustomMaskShape.abcLetters:
+        final text = shape == CustomMaskShape.atSign ? '@' : 'AB';
+        final tp = TextPainter(
+          textDirection: TextDirection.ltr,
+          text: TextSpan(
+            text: text,
+            style: TextStyle(
+              fontSize: shape == CustomMaskShape.atSign ? s * 0.82 : s * 0.56,
+              fontWeight: FontWeight.w900,
+              color: const Color(0xFF000000),
+            ),
+          ),
+        )..layout();
+        tp.paint(canvas, Offset((s - tp.width) / 2, (s - tp.height) / 2));
+      case CustomMaskShape.whale:
+        canvas.drawOval(Rect.fromLTWH(s * 0.10, s * 0.32, s * 0.68, s * 0.46), paint);
+        final fluke = Path()
+          ..moveTo(s * 0.74, s * 0.55)
+          ..lineTo(s * 0.92, s * 0.28)
+          ..lineTo(s * 0.92, s * 0.80)
+          ..close();
+        canvas.drawPath(fluke, paint);
+      case CustomMaskShape.cactus:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(s * 0.40, s * 0.12, s * 0.20, s * 0.78),
+            Radius.circular(s * 0.10),
+          ),
+          paint,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(s * 0.16, s * 0.34, s * 0.26, s * 0.16),
+            Radius.circular(s * 0.08),
+          ),
+          paint,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(s * 0.16, s * 0.22, s * 0.14, s * 0.28),
+            Radius.circular(s * 0.07),
+          ),
+          paint,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(s * 0.58, s * 0.42, s * 0.26, s * 0.16),
+            Radius.circular(s * 0.08),
+          ),
+          paint,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(s * 0.70, s * 0.28, s * 0.14, s * 0.30),
+            Radius.circular(s * 0.07),
+          ),
+          paint,
+        );
+      case CustomMaskShape.guitar:
+        canvas.drawCircle(Offset(s * 0.50, s * 0.68), s * 0.24, paint);
+        canvas.drawCircle(Offset(s * 0.50, s * 0.44), s * 0.16, paint);
+        canvas.drawRect(Rect.fromLTWH(s * 0.44, s * 0.10, s * 0.12, s * 0.32), paint);
+    }
   }
 }
