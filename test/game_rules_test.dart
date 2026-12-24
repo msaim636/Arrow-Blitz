@@ -73,6 +73,50 @@ void main() {
       expect(container.read(progressProvider).unlockedLevel, 2);
       expect(prefs.getInt(StorageKeys.unlockedLevel), 2);
     });
+
+    test('blocked arrow stays red and auto-exits when obstacle is removed', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final container = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      );
+      addTearDown(container.dispose);
+
+      final controller = container.read(levelsProvider.notifier);
+      controller.startLevel(1);
+
+      final state = container.read(levelsProvider);
+      final blocked = state.level.arrows.firstWhere(
+        (a) => !PathCheck.canExit(a, state.level),
+        orElse: () => state.level.arrows.first,
+      );
+
+      if (!PathCheck.canExit(blocked, state.level)) {
+        controller.handleWrongTap(blocked);
+        expect(
+          container.read(levelsProvider).redArrowIds.contains(blocked.id),
+          isTrue,
+        );
+
+        // Exit all other solvable arrows until blocked is unblocked & auto-exits.
+        while (container
+            .read(levelsProvider)
+            .level
+            .arrows
+            .any((a) => a.id == blocked.id)) {
+          final current = container.read(levelsProvider);
+          final solvable = current.level.arrows.firstWhere(
+            (a) => PathCheck.canExit(a, current.level),
+          );
+          controller.handleArrowExit(solvable);
+        }
+
+        expect(
+          container.read(levelsProvider).redArrowIds.contains(blocked.id),
+          isFalse,
+        );
+      }
+    });
   });
 
   group('RapidController rules', () {

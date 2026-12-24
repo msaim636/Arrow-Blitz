@@ -37,7 +37,7 @@ class AppConstants {
   static const String appName = 'ArrowBlitz';
 
   /// Set to `true` to unlock all 250 levels for testing; `false` for normal progression.
-  static const bool unlockAllLevels = false;
+  static const bool unlockAllLevels = true;
 
   /// Stroke width of an arrow line as a fraction of cell size (thin & sleek).
   static const double lineWidthRatio = 0.13;

@@ -5,6 +5,7 @@ import '../../core/constants.dart';
 import '../../logic/game_providers.dart';
 import '../levels/level_select_screen.dart';
 import '../rapid/rapid_screen.dart';
+import '../tutorial/tutorial_screen.dart';
 
 /// Home screen with game title, Levels & Rapid buttons, Rapid best score,
 /// and Settings access.
@@ -63,11 +64,19 @@ class HomeScreen extends ConsumerWidget {
                 icon: Icons.grid_view_rounded,
                 isPrimary: true,
                 onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const LevelSelectScreen(),
-                    ),
-                  );
+                  if (!progress.tutorialCompleted) {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const TutorialScreen(),
+                      ),
+                    );
+                  } else {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const LevelSelectScreen(),
+                      ),
+                    );
+                  }
                 },
               ),
               const SizedBox(height: 16),
@@ -145,6 +154,19 @@ class SettingsSheet extends ConsumerWidget {
               secondary: const Icon(Icons.dark_mode_outlined),
               value: settings.darkMode,
               onChanged: controller.toggleDarkMode,
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.touch_app_outlined),
+              title: const Text('Replay Tutorial'),
+              onTap: () {
+                Navigator.of(context).pop();
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const TutorialScreen(),
+                  ),
+                );
+              },
             ),
           ],
         ),

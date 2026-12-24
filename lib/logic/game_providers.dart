@@ -16,6 +16,7 @@ class StorageKeys {
 
   static const String unlockedLevel = 'unlocked_level';
   static const String rapidBestScore = 'rapid_best_score';
+  static const String tutorialCompleted = 'tutorial_completed';
   static const String soundEnabled = 'sound_enabled';
   static const String vibrationEnabled = 'vibration_enabled';
   static const String darkMode = 'dark_mode';
@@ -91,18 +92,22 @@ class ProgressState {
   const ProgressState({
     this.unlockedLevel = 1,
     this.rapidBestScore = 0,
+    this.tutorialCompleted = false,
   });
 
   final int unlockedLevel;
   final int rapidBestScore;
+  final bool tutorialCompleted;
 
   ProgressState copyWith({
     int? unlockedLevel,
     int? rapidBestScore,
+    bool? tutorialCompleted,
   }) {
     return ProgressState(
       unlockedLevel: unlockedLevel ?? this.unlockedLevel,
       rapidBestScore: rapidBestScore ?? this.rapidBestScore,
+      tutorialCompleted: tutorialCompleted ?? this.tutorialCompleted,
     );
   }
 }
@@ -114,7 +119,17 @@ class ProgressController extends Notifier<ProgressState> {
     return ProgressState(
       unlockedLevel: prefs.getInt(StorageKeys.unlockedLevel) ?? 1,
       rapidBestScore: prefs.getInt(StorageKeys.rapidBestScore) ?? 0,
+      tutorialCompleted: prefs.getBool(StorageKeys.tutorialCompleted) ?? false,
     );
+  }
+
+  Future<void> completeTutorial() async {
+    if (!state.tutorialCompleted) {
+      state = state.copyWith(tutorialCompleted: true);
+      await ref
+          .read(sharedPreferencesProvider)
+          .setBool(StorageKeys.tutorialCompleted, true);
+    }
   }
 
   Future<void> unlockNextLevel(int completedLevel) async {
@@ -209,10 +224,32 @@ class LevelsController extends Notifier<GameState> {
   }
 
   void handleArrowExit(Arrow arrow) {
-    final remaining =
+    var remaining =
         state.level.arrows.where((a) => a.id != arrow.id).toList();
+    final updatedRed = Set<String>.from(state.redArrowIds)..remove(arrow.id);
+
+    // Auto-exit any red blocked arrows whose exit path is now clear.
+    var autoExitedAny = true;
+    while (autoExitedAny && updatedRed.isNotEmpty) {
+      autoExitedAny = false;
+      final currentBoard = state.level.copyWith(arrows: remaining);
+      final toRemove = <String>{};
+      for (final candidate in remaining) {
+        if (updatedRed.contains(candidate.id) &&
+            PathCheck.canExit(candidate, currentBoard)) {
+          toRemove.add(candidate.id);
+        }
+      }
+      if (toRemove.isNotEmpty) {
+        remaining = remaining.where((a) => !toRemove.contains(a.id)).toList();
+        updatedRed.removeAll(toRemove);
+        autoExitedAny = true;
+      }
+    }
+
     state = state.copyWith(
       level: state.level.copyWith(arrows: remaining),
+      redArrowIds: updatedRed,
       clearHighlight: state.highlightedArrowId == arrow.id,
     );
 
@@ -221,9 +258,16 @@ class LevelsController extends Notifier<GameState> {
     }
   }
 
-  void handleWrongTap() {
+  void handleWrongTap([Arrow? blockedArrow]) {
     if (state.lives <= 0) return;
-    state = state.copyWith(lives: state.lives - 1);
+    final updatedRed = Set<String>.from(state.redArrowIds);
+    if (blockedArrow != null) {
+      updatedRed.add(blockedArrow.id);
+    }
+    state = state.copyWith(
+      lives: state.lives - 1,
+      redArrowIds: updatedRed,
+    );
   }
 
   /// Highlights a currently solvable arrow and consumes 1 hint.
@@ -366,9 +410,32 @@ class RapidController extends Notifier<GameState> {
   void handleArrowExit(Arrow arrow) {
     if (state.isPaused || state.isGameOver) return;
 
-    final addedTime = arrow.isBonus ? bonusExitSeconds : 0;
-    final remaining =
+    var addedTime = arrow.isBonus ? bonusExitSeconds : 0;
+    var remaining =
         state.level.arrows.where((a) => a.id != arrow.id).toList();
+    final updatedRed = Set<String>.from(state.redArrowIds)..remove(arrow.id);
+
+    // Auto-exit any red blocked arrows whose exit path is now clear.
+    var autoExitedAny = true;
+    while (autoExitedAny && updatedRed.isNotEmpty) {
+      autoExitedAny = false;
+      final currentBoard = state.level.copyWith(arrows: remaining);
+      final toRemove = <String>{};
+      for (final candidate in remaining) {
+        if (updatedRed.contains(candidate.id) &&
+            PathCheck.canExit(candidate, currentBoard)) {
+          toRemove.add(candidate.id);
+          if (candidate.isBonus) {
+            addedTime += bonusExitSeconds;
+          }
+        }
+      }
+      if (toRemove.isNotEmpty) {
+        remaining = remaining.where((a) => !toRemove.contains(a.id)).toList();
+        updatedRed.removeAll(toRemove);
+        autoExitedAny = true;
+      }
+    }
 
     if (remaining.isEmpty) {
       final nextBoardCount = state.boardCount + 1;
@@ -388,6 +455,7 @@ class RapidController extends Notifier<GameState> {
         level: nextBoard,
         initialLevel: nextBoard,
         levelNumber: _boardSeed,
+        redArrowIds: const {},
       );
       final token = ++_requestToken;
       unawaited(_loadRapidPattern(_boardSeed, token));
@@ -395,14 +463,22 @@ class RapidController extends Notifier<GameState> {
       state = state.copyWith(
         timeSeconds: state.timeSeconds + addedTime,
         level: state.level.copyWith(arrows: remaining),
+        redArrowIds: updatedRed,
       );
     }
   }
 
-  void handleWrongTap() {
+  void handleWrongTap([Arrow? blockedArrow]) {
     if (state.isPaused || state.isGameOver) return;
     final nextTime = math.max(0, state.timeSeconds - wrongTapPenaltySeconds);
-    state = state.copyWith(timeSeconds: nextTime);
+    final updatedRed = Set<String>.from(state.redArrowIds);
+    if (blockedArrow != null) {
+      updatedRed.add(blockedArrow.id);
+    }
+    state = state.copyWith(
+      timeSeconds: nextTime,
+      redArrowIds: updatedRed,
+    );
     if (nextTime == 0) {
       _finishGame();
     }

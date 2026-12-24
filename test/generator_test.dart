@@ -77,14 +77,14 @@ void main() {
             reason: 'Level ${spec.level} (${spec.name}) produced 0 arrows',
           );
 
-          // Verify all cells are inside the mask, no overlaps, min 2 cells,
-          // and 4-neighbor orthogonal alignment.
+          // Verify all cells are inside the mask, no overlaps, and 4-neighbor
+          // orthogonal alignment.
           final occupied = <GridCell>{};
           for (final arrow in level.arrows) {
             expect(
               arrow.cells.length,
-              greaterThanOrEqualTo(2),
-              reason: 'Arrow < 2 cells on level ${spec.level}',
+              greaterThanOrEqualTo(1),
+              reason: 'Arrow < 1 cell on level ${spec.level}',
             );
             for (final cell in arrow.cells) {
               expect(
@@ -109,13 +109,13 @@ void main() {
             }
           }
 
-          // Verify >= 85% mask fill.
+          // Verify 100% mask fill (no empty dots).
           final fillRatio = occupied.length / mask.cells.length;
           expect(
             fillRatio,
-            greaterThanOrEqualTo(0.85),
+            equals(1.0),
             reason:
-                'Level ${spec.level} (${spec.name}) fill ${(fillRatio * 100).toStringAsFixed(1)}% < 85%',
+                'Level ${spec.level} (${spec.name}) fill ${(fillRatio * 100).toStringAsFixed(1)}% < 100%',
           );
 
           // Verify solvable.

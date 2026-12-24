@@ -17,6 +17,7 @@ class GameState {
     this.hintsRemaining = 3,
     this.showGridLines = false,
     this.highlightedArrowId,
+    this.redArrowIds = const {},
     this.isPaused = false,
     this.isLoading = false,
   });
@@ -32,6 +33,7 @@ class GameState {
   final int hintsRemaining;
   final bool showGridLines;
   final String? highlightedArrowId;
+  final Set<String> redArrowIds;
   final bool isPaused;
   final bool isLoading;
 
@@ -54,6 +56,7 @@ class GameState {
     bool? showGridLines,
     String? highlightedArrowId,
     bool clearHighlight = false,
+    Set<String>? redArrowIds,
     bool? isPaused,
     bool? isLoading,
   }) {
@@ -71,6 +74,7 @@ class GameState {
       highlightedArrowId: clearHighlight
           ? null
           : (highlightedArrowId ?? this.highlightedArrowId),
+      redArrowIds: redArrowIds ?? this.redArrowIds,
       isPaused: isPaused ?? this.isPaused,
       isLoading: isLoading ?? this.isLoading,
     );

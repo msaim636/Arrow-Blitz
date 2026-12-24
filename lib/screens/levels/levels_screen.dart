@@ -174,6 +174,7 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
                       : BoardView(
                           level: gameState.level,
                           highlightedArrowId: gameState.highlightedArrowId,
+                          redArrowIds: gameState.redArrowIds,
                           showGridLines: gameState.showGridLines,
                           onArrowExit: (arrow, _) {
                             ref.read(feedbackProvider).onValidTap();
@@ -181,9 +182,11 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
                                 .read(levelsProvider.notifier)
                                 .handleArrowExit(arrow);
                           },
-                          onArrowBlocked: (_, _) {
+                          onArrowBlocked: (arrow, _) {
                             ref.read(feedbackProvider).onBlockedTap();
-                            ref.read(levelsProvider.notifier).handleWrongTap();
+                            ref
+                                .read(levelsProvider.notifier)
+                                .handleWrongTap(arrow);
                           },
                         ),
                 ),

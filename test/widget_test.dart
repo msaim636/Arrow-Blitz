@@ -30,7 +30,7 @@ void main() {
   testWidgets('Levels game over Retry transitions cleanly without disposed ref', (
     WidgetTester tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'tutorial_completed': true});
     final prefs = await SharedPreferences.getInstance();
 
     late ProviderContainer container;
@@ -67,6 +67,33 @@ void main() {
     expect(find.text('Out of Lives'), findsOneWidget);
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
+
+    expect(find.textContaining('Level 1'), findsOneWidget);
+  });
+
+  testWidgets('First launch shows TutorialScreen and Skip enters Level 1', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+        ],
+        child: const ArrowBlitzApp(),
+      ),
+    );
+
+    await tester.tap(find.text('Levels'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('How to Play'), findsOneWidget);
+    await tester.tap(find.text('Skip'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.textContaining('Level 1'), findsOneWidget);
   });

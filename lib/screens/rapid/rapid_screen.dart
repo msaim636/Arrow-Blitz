@@ -186,6 +186,7 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
                               )
                             : BoardView(
                                 level: gameState.level,
+                                redArrowIds: gameState.redArrowIds,
                                 onArrowExit: (arrow, tapPos) {
                                   ref.read(feedbackProvider).onValidTap();
                                   if (arrow.isBonus) {
@@ -199,7 +200,7 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
                                       .read(rapidProvider.notifier)
                                       .handleArrowExit(arrow);
                                 },
-                                onArrowBlocked: (_, tapPos) {
+                                onArrowBlocked: (arrow, tapPos) {
                                   ref.read(feedbackProvider).onBlockedTap();
                                   _spawnDelta(
                                     '-5',
@@ -208,7 +209,7 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
                                   );
                                   ref
                                       .read(rapidProvider.notifier)
-                                      .handleWrongTap();
+                                      .handleWrongTap(arrow);
                                 },
                               ),
                       ),

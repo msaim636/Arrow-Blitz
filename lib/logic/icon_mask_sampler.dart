@@ -30,6 +30,19 @@ class IconMaskSampler {
   /// If the rendered mask has too few playable cells to form a recognizable
   /// puzzle, [columns] is automatically increased for that level.
   static Future<SampledMask> samplePattern(PatternSpec spec) async {
+    // Early practice levels (1..4) use full grids (3x3, 4x4, 5x5, 6x6)
+    // where every single dot has an arrow.
+    if (spec.level <= 4 || spec.columns <= 6) {
+      final size = spec.columns;
+      return SampledMask(
+        gridSize: size,
+        cells: {
+          for (var r = 0; r < size; r++)
+            for (var c = 0; c < size; c++) GridCell(r, c),
+        },
+      );
+    }
+
     final cacheKey =
         '${spec.level}_${spec.columns}_${spec.icon.codePoint}_${spec.customShape.name}';
     final cached = _cache[cacheKey];

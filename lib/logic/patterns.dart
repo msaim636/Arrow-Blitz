@@ -383,11 +383,39 @@ List<PatternSpec> _buildMixedPatterns() {
   ];
 
   final easyRest = interleave(remainingEasy, 5);
-  return [
+  final raw = [
     ...signatureEasy,
     ...easyRest,
     ...interleave(medium, 6),
     ...interleave(hard, 7),
     ...interleave(superHard, 7),
   ];
+
+  // Apply progressive grid sizes starting from 3x3 (Level 1), 4x4 (Level 2),
+  // 5x5 (Level 3), 6x6 (Level 4), ..., up to 32x32.
+  return [
+    for (var i = 0; i < raw.length; i++)
+      PatternSpec(
+        level: raw[i].level,
+        name: raw[i].name,
+        icon: raw[i].icon,
+        columns: _progressiveColumns(i + 1, raw[i].columns),
+        difficulty: raw[i].difficulty,
+        customShape: raw[i].customShape,
+      ),
+  ];
+}
+
+int _progressiveColumns(int levelNum, int baseColumns) {
+  if (levelNum == 1) return 3;
+  if (levelNum == 2) return 4;
+  if (levelNum == 3) return 5;
+  if (levelNum == 4) return 6;
+  if (levelNum == 5) return 7;
+  if (levelNum == 6) return 8;
+  if (levelNum == 7) return 9;
+  if (levelNum == 8) return 10;
+  if (levelNum == 9) return 12;
+  if (levelNum == 10) return 14;
+  return baseColumns;
 }

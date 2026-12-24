@@ -26,6 +26,7 @@ class BoardView extends StatefulWidget {
     required this.onArrowExit,
     required this.onArrowBlocked,
     this.highlightedArrowId,
+    this.redArrowIds = const {},
     this.showGridLines = false,
     this.maxBoardSide = 700.0,
   });
@@ -34,6 +35,7 @@ class BoardView extends StatefulWidget {
   final void Function(Arrow arrow, Offset globalTapPosition) onArrowExit;
   final void Function(Arrow arrow, Offset globalTapPosition) onArrowBlocked;
   final String? highlightedArrowId;
+  final Set<String> redArrowIds;
   final bool showGridLines;
   final double maxBoardSide;
 
@@ -67,6 +69,17 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
       _exitingAnimations.clear();
       _shakeController?.stop();
       _shakingArrowId = null;
+      return;
+    }
+
+    // Animate any arrows that exited externally (e.g. auto-unblocked red arrows).
+    final currentIds = {for (final a in widget.level.arrows) a.id};
+    final animatingIds = {for (final e in _exitingAnimations) e.arrow.id};
+    for (final oldArrow in oldWidget.level.arrows) {
+      if (!currentIds.contains(oldArrow.id) &&
+          !animatingIds.contains(oldArrow.id)) {
+        _startExitAnimation(oldArrow);
+      }
     }
   }
 
@@ -195,6 +208,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
                         shakingArrowId: _shakingArrowId,
                         shakeProgress: _shakeController?.value ?? 0.0,
                         highlightedArrowId: widget.highlightedArrowId,
+                        redArrowIds: widget.redArrowIds,
                         showGridLines: widget.showGridLines,
                         exitingArrows: exitingStates,
                         defaultArrowColor: defaultArrowColor,
@@ -230,6 +244,7 @@ class BoardPainter extends CustomPainter {
     this.shakingArrowId,
     this.shakeProgress = 0.0,
     this.highlightedArrowId,
+    this.redArrowIds = const {},
     this.showGridLines = false,
     this.exitingArrows = const [],
     this.defaultArrowColor = AppColors.arrowLine,
@@ -240,6 +255,7 @@ class BoardPainter extends CustomPainter {
   final String? shakingArrowId;
   final double shakeProgress;
   final String? highlightedArrowId;
+  final Set<String> redArrowIds;
   final bool showGridLines;
   final List<ExitingArrowState> exitingArrows;
   final Color defaultArrowColor;
@@ -293,11 +309,12 @@ class BoardPainter extends CustomPainter {
     // Draw active arrows on the board.
     for (final arrow in level.arrows) {
       final isShaking = arrow.id == shakingArrowId;
+      final isPersistentRed = redArrowIds.contains(arrow.id);
       final isHighlighted = arrow.id == highlightedArrowId;
       final baseColor = arrow.isBonus
           ? Color(arrow.colorValue)
           : defaultArrowColor;
-      final color = isShaking
+      final color = (isShaking || isPersistentRed)
           ? AppColors.wrongTap
           : isHighlighted
               ? const Color(0xFF2563EB)
@@ -533,6 +550,8 @@ class BoardPainter extends CustomPainter {
         oldDelegate.shakingArrowId != shakingArrowId ||
         oldDelegate.shakeProgress != shakeProgress ||
         oldDelegate.highlightedArrowId != highlightedArrowId ||
+        oldDelegate.redArrowIds.length != redArrowIds.length ||
+        !oldDelegate.redArrowIds.containsAll(redArrowIds) ||
         oldDelegate.showGridLines != showGridLines ||
         oldDelegate.defaultArrowColor != defaultArrowColor ||
         oldDelegate.emptyDotColor != emptyDotColor ||

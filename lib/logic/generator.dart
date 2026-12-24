@@ -28,7 +28,8 @@ class LevelGenerator {
     required Set<GridCell> mask,
   }) {
     final safeLevel = levelNumber.clamp(1, totalLevels);
-    final maxLen = (8 + ((safeLevel - 1) ~/ 25)).clamp(8, 18);
+    final maxLen = (gridSize <= 5 ? gridSize + 1 : 8 + ((safeLevel - 1) ~/ 25))
+        .clamp(3, 18);
 
     return generate(
       rows: gridSize,
@@ -45,21 +46,26 @@ class LevelGenerator {
   /// has been sampled yet, e.g. initial placeholder or unit tests).
   static Level generateForLevel(int levelNumber) {
     final safeLevel = levelNumber.clamp(1, totalLevels);
-    final gridSize = safeLevel <= 50
-        ? 16
-        : safeLevel <= 110
-            ? 20
-            : safeLevel <= 180
-                ? 26
-                : 32;
+    final gridSize = gridSizeForLevel(safeLevel);
     return generate(
       rows: gridSize,
       columns: gridSize,
       seed: safeLevel,
       minArrowLength: 2,
-      maxArrowLength: 14,
+      maxArrowLength: gridSize <= 5 ? gridSize + 1 : 14,
       includeBonusArrows: false,
     );
+  }
+
+  /// Progressive grid size: starts at 3x3 (Level 1), 4x4 (Level 2), etc.
+  static int gridSizeForLevel(int levelNumber) {
+    final s = levelNumber.clamp(1, totalLevels);
+    if (s <= 8) return s + 2; // 1->3, 2->4, 3->5, ..., 8->10
+    if (s <= 10) return 12 + (s - 9) * 2; // 9->12, 10->14
+    if (s <= 50) return 16;
+    if (s <= 110) return 20;
+    if (s <= 180) return 26;
+    return 32;
   }
 
   /// Generates a dense, tightly-packed board of size [rows] x [columns] using [seed].
@@ -248,6 +254,26 @@ class LevelGenerator {
           }
           arrows[i] = arrow;
         }
+      }
+    }
+
+    // If any single cells still remain, fill them with 1-cell arrows if solvable.
+    for (final cell in allCells) {
+      if (!free(cell)) continue;
+      for (final d in ArrowDirection.values) {
+        final single = Arrow(
+          id: 'arrow_${arrows.length + 1}',
+          cells: [cell],
+          direction: d,
+          colorValue: _defaultArrowColor,
+        );
+        arrows.add(single);
+        final trial = Level(rows: rows, columns: columns, arrows: arrows);
+        if (solve(trial) != null) {
+          occupied.add(cell);
+          break;
+        }
+        arrows.removeLast();
       }
     }
 
