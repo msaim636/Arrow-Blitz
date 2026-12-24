@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants.dart';
 import '../../logic/game_providers.dart';
-import '../levels/levels_screen.dart';
+import '../levels/level_select_screen.dart';
 import '../rapid/rapid_screen.dart';
 
 /// Home screen with game title, Levels & Rapid buttons, Rapid best score,
@@ -57,16 +57,15 @@ class HomeScreen extends ConsumerWidget {
               const SizedBox(height: 40),
               _ModeButton(
                 title: 'Levels',
-                subtitle: 'Level ${progress.unlockedLevel}',
+                subtitle: AppConstants.unlockAllLevels
+                    ? 'All 250 Unlocked'
+                    : 'Level ${progress.unlockedLevel}',
                 icon: Icons.grid_view_rounded,
                 isPrimary: true,
                 onTap: () {
-                  ref
-                      .read(levelsProvider.notifier)
-                      .startLevel(progress.unlockedLevel);
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => const LevelsScreen(),
+                      builder: (_) => const LevelSelectScreen(),
                     ),
                   );
                 },

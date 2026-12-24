@@ -50,6 +50,10 @@ void main() {
 
     await tester.tap(find.text('Levels'));
     await tester.pumpAndSettle();
+    expect(find.text('All Levels (250)'), findsOneWidget);
+
+    await tester.tap(find.text('1'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('Level 1'), findsOneWidget);
 
     // Trigger 3 wrong taps to reach Game Over.
