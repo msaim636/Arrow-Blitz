@@ -158,7 +158,7 @@ class LevelsController extends Notifier<GameState> {
 
   GameState _createSyncLevelState(int levelNumber) {
     final safeLevel = levelNumber.clamp(1, LevelGenerator.totalLevels);
-    final spec = patternForLevel(safeLevel);
+    final spec = mixedPatternForLevel(safeLevel);
     final level = LevelGenerator.generateForLevel(safeLevel);
     return GameState(
       mode: GameMode.levels,
@@ -177,7 +177,7 @@ class LevelsController extends Notifier<GameState> {
   /// Starts [levelNumber], sampling its icon mask asynchronously.
   void startLevel(int levelNumber) {
     final safeLevel = levelNumber.clamp(1, LevelGenerator.totalLevels);
-    final spec = patternForLevel(safeLevel);
+    final spec = mixedPatternForLevel(safeLevel);
     final token = ++_requestToken;
 
     state = _createSyncLevelState(safeLevel);

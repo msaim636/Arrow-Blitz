@@ -292,3 +292,48 @@ PatternSpec patternForLevel(int levelNumber) {
   final idx = (levelNumber - 1).clamp(0, kLevelPatterns.length - 1);
   return kLevelPatterns[idx];
 }
+
+/// Deterministically mixes patterns within each difficulty tier (Easy 1-50,
+/// Medium 51-110, Hard 111-180, Super Hard 181-250) so consecutive levels
+/// alternate across shapes, nature, travel, food, buildings, sports, and tech.
+PatternSpec mixedPatternForLevel(int levelNumber) {
+  final safeLevel = levelNumber.clamp(1, kLevelPatterns.length);
+  if (safeLevel == 1) return kLevelPatterns[0]; // Favorite (Heart) first
+  if (safeLevel == 2) return kLevelPatterns[1]; // Star second
+
+  return _mixedPatterns[safeLevel - 1];
+}
+
+final List<PatternSpec> _mixedPatterns = _buildMixedPatterns();
+
+List<PatternSpec> _buildMixedPatterns() {
+  final easy = kLevelPatterns.sublist(0, 50);
+  final medium = kLevelPatterns.sublist(50, 110);
+  final hard = kLevelPatterns.sublist(110, 180);
+  final superHard = kLevelPatterns.sublist(180, 250);
+
+  List<PatternSpec> interleave(List<PatternSpec> tier, int stride) {
+    final result = <PatternSpec>[];
+    final used = List<bool>.filled(tier.length, false);
+    for (var offset = 0; offset < stride; offset++) {
+      for (var i = offset; i < tier.length; i += stride) {
+        if (!used[i]) {
+          used[i] = true;
+          result.add(tier[i]);
+        }
+      }
+    }
+    return result;
+  }
+
+  // Keep level 1 (Favorite) and level 2 (Star) at the front of Easy.
+  final easyRest = interleave(easy.sublist(2), 5);
+  return [
+    easy[0],
+    easy[1],
+    ...easyRest,
+    ...interleave(medium, 6),
+    ...interleave(hard, 7),
+    ...interleave(superHard, 7),
+  ];
+}

@@ -42,6 +42,12 @@ void main() {
     for (var i = 0; i < 250; i++) {
       expect(kLevelPatterns[i].level, i + 1);
     }
+
+    // Verify mixedPatternForLevel is a bijection of all 250 patterns.
+    final mixedIds = {
+      for (var lvl = 1; lvl <= 250; lvl++) mixedPatternForLevel(lvl).level,
+    };
+    expect(mixedIds.length, 250);
   });
 
   testWidgets(
