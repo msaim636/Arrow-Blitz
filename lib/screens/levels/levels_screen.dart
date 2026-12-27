@@ -248,7 +248,10 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
                 const Text('Unable to load level board.'),
                 const SizedBox(height: 12),
                 FilledButton(
-                  onPressed: () => _loadBoard(gameState.levelNumber),
+                  onPressed: () {
+                    ref.read(feedbackProvider).onButtonTap();
+                    _loadBoard(gameState.levelNumber);
+                  },
                   child: const Text('Retry'),
                 ),
               ],

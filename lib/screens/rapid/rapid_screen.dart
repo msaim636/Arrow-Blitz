@@ -180,6 +180,7 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
                           icon: Icons.arrow_back_ios_new_rounded,
                           tooltip: 'Back',
                           onTap: () {
+                            ref.read(feedbackProvider).onButtonTap();
                             ref.read(rapidProvider.notifier).stopTimer();
                             Navigator.of(context).pop();
                           },
@@ -206,8 +207,10 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
                               ? Icons.play_arrow_rounded
                               : Icons.pause_rounded,
                           tooltip: gameState.isPaused ? 'Resume' : 'Pause',
-                          onTap: () =>
-                              ref.read(rapidProvider.notifier).togglePause(),
+                          onTap: () {
+                            ref.read(feedbackProvider).onButtonTap();
+                            ref.read(rapidProvider.notifier).togglePause();
+                          },
                         ),
                       ],
                     ),
@@ -237,9 +240,14 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
                                         ),
                                         const SizedBox(height: 16),
                                         FilledButton(
-                                          onPressed: () => ref
-                                              .read(rapidProvider.notifier)
-                                              .togglePause(),
+                                          onPressed: () {
+                                            ref
+                                                .read(feedbackProvider)
+                                                .onButtonTap();
+                                            ref
+                                                .read(rapidProvider.notifier)
+                                                .togglePause();
+                                          },
                                           style: FilledButton.styleFrom(
                                             backgroundColor:
                                                 const Color(0xff0879e8),

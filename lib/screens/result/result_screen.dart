@@ -4,6 +4,7 @@ import 'package:arrowblitz_ui/arrowblitz_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/feedback_service.dart';
 import '../../logic/game_providers.dart';
 import '../../logic/generator.dart';
 import '../../models/game_state.dart';
@@ -230,7 +231,10 @@ class ResultScreen extends ConsumerWidget {
                           height: 64 * unit,
                           radius: 32 * unit,
                           isBlue: true,
-                          onTap: () => onPrimaryAction(context, ref),
+                          onTap: () {
+                            ref.read(feedbackProvider).onButtonTap();
+                            onPrimaryAction(context, ref);
+                          },
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             mainAxisSize: MainAxisSize.min,
@@ -271,7 +275,10 @@ class ResultScreen extends ConsumerWidget {
                           height: 48 * unit,
                           radius: 24 * unit,
                           isBlue: false,
-                          onTap: returnHome,
+                          onTap: () {
+                            ref.read(feedbackProvider).onButtonTap();
+                            returnHome();
+                          },
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             mainAxisSize: MainAxisSize.min,

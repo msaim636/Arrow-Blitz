@@ -82,6 +82,10 @@ class _PressTarget extends StatefulWidget {
   State<_PressTarget> createState() => _PressTargetState();
 }
 
+/// Optional global callback invoked whenever any button in `sky_level_map`
+/// is pressed (used by host apps to play a UI click sound).
+VoidCallback? skyLevelMapButtonTapSound;
+
 class _PressTargetState extends State<_PressTarget> {
   bool _pressed = false;
   bool _focus = false;
@@ -89,16 +93,24 @@ class _PressTargetState extends State<_PressTarget> {
     if (mounted && value != _pressed) setState(() => _pressed = value);
   }
 
+  void _handleTap() {
+    final action = widget.onTap;
+    if (action == null) return;
+    skyLevelMapButtonTapSound?.call();
+    action();
+  }
+
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null;
+    final tap = enabled ? _handleTap : null;
     return Semantics(
       label: widget.label,
       button: enabled || widget.selected,
       enabled: enabled,
       selected: widget.selected ? true : null,
       excludeSemantics: true,
-      onTap: widget.onTap,
+      onTap: tap,
       child: FocusableActionDetector(
         enabled: enabled,
         mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
@@ -108,7 +120,7 @@ class _PressTargetState extends State<_PressTarget> {
         },
         actions: {
           ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (intent) {
-            widget.onTap?.call();
+            tap?.call();
             return null;
           }),
         },
@@ -118,7 +130,7 @@ class _PressTargetState extends State<_PressTarget> {
           onTapDown: enabled ? (_) => _press(true) : null,
           onTapCancel: enabled ? () => _press(false) : null,
           onTapUp: enabled ? (_) => _press(false) : null,
-          onTap: widget.onTap,
+          onTap: tap,
           child: AnimatedScale(
             scale: enabled && _pressed ? .955 : 1,
             duration: MediaQuery.of(context).disableAnimations

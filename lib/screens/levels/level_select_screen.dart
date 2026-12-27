@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sky_level_map/sky_level_map.dart';
 
+import '../../core/feedback_service.dart';
 import '../../logic/game_providers.dart';
 import '../../logic/generator.dart';
 import 'levels_screen.dart';
@@ -59,7 +60,10 @@ class _LevelSelectScreenState extends ConsumerState<LevelSelectScreen> {
               elevation: 4,
               shadowColor: const Color(0xFF0A3B7A).withValues(alpha: 0.2),
               child: InkWell(
-                onTap: () => Navigator.of(context).pop(),
+                onTap: () {
+                  ref.read(feedbackProvider).onButtonTap();
+                  Navigator.of(context).pop();
+                },
                 customBorder: const CircleBorder(),
                 child: const SizedBox(
                   width: 42,

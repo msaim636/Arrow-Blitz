@@ -269,6 +269,10 @@ Widget _surface({
   );
 }
 
+/// Optional global callback invoked whenever any button in `arrowblitz_ui`
+/// is pressed (used by host apps to play a UI click sound).
+VoidCallback? arrowBlitzButtonTapSound;
+
 class _Tap extends StatefulWidget {
   const _Tap({
     super.key,
@@ -287,12 +291,20 @@ class _Tap extends StatefulWidget {
 
 class _TapState extends State<_Tap> {
   bool down = false;
+  void _handleTap() {
+    final action = widget.go;
+    if (action == null) return;
+    arrowBlitzButtonTapSound?.call();
+    action();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final tap = widget.go == null ? null : _handleTap;
     return Semantics(
       label: widget.label,
       button: widget.toggled == null,
-      onTap: widget.go,
+      onTap: tap,
       toggled: widget.toggled,
       enabled: widget.go != null,
       excludeSemantics: true,
@@ -311,7 +323,7 @@ class _TapState extends State<_Tap> {
             onHighlightChanged: (v) {
               if (mounted && v != down) setState(() => down = v);
             },
-            onTap: widget.go,
+            onTap: tap,
             child: widget.child,
           ),
         ),
