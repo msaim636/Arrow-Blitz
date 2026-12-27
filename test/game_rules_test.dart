@@ -139,7 +139,7 @@ void main() {
   });
 
   group('RapidController rules', () {
-    test('starts at 60s, ticks down, and subtracts 5s on wrong tap', () async {
+    test('starts at 60s, ticks down, and subtracts 10s on wrong tap', () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       final container = ProviderContainer(
@@ -157,7 +157,7 @@ void main() {
       expect(container.read(rapidProvider).timeSeconds, 59);
 
       controller.handleWrongTap();
-      expect(container.read(rapidProvider).timeSeconds, 54);
+      expect(container.read(rapidProvider).timeSeconds, 49);
     });
 
     test('bonus arrow exit adds +10s, normal arrow exit adds +0s', () async {

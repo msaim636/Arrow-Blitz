@@ -14,7 +14,7 @@ import '../result/result_screen.dart';
 
 /// Rapid gameplay screen matching the sky-theme [ArrowBlitzGame] board UI:
 /// sky backdrop, 3D glossy HUD & board card, countdown timer, board count,
-/// pause, and floating +10 / -5 feedback from tap location.
+/// pause, and floating +10 / -10 feedback from tap location.
 class RapidScreen extends ConsumerStatefulWidget {
   const RapidScreen({super.key});
 
@@ -279,7 +279,7 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
                                             .read(feedbackProvider)
                                             .onBlockedTap();
                                         _spawnDelta(
-                                          '-5',
+                                          '-10',
                                           AppColors.wrongTap,
                                           tapPos,
                                         );
