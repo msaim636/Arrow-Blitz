@@ -338,12 +338,13 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
               controller: board,
               night: isDark,
               enabled: canInteract,
+              onValidFeedback: () => ref.read(feedbackProvider).onValidTap(),
+              onBlockedFeedback: () =>
+                  ref.read(feedbackProvider).onBlockedTap(),
               onBlocked: (_) {
-                ref.read(feedbackProvider).onBlockedTap();
                 ref.read(levelsProvider.notifier).handleWrongTap();
               },
               onRemoved: (_) {
-                ref.read(feedbackProvider).onValidTap();
                 _saveSnapshot(gameState.levelNumber, board);
               },
               onCleared: () => _handleCleared(gameState.levelNumber),

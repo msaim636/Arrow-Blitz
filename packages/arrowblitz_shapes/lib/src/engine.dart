@@ -61,10 +61,12 @@ class ShapeController extends ChangeNotifier {
   final ShapeLevel level;
   late final List<int> _owner = List<int>.filled(level.w * level.h, -1);
   final List<int> _history = [];
+  final Set<int> _redArrows = {};
   int? _hint;
   int _round = 0;
   int get round => _round;
   int? get hint => _hint;
+  Set<int> get redArrows => _redArrows;
   int get remaining => level.paths.length - _history.length;
   bool get cleared => remaining == 0;
   ShapeController(this.level) {
@@ -75,6 +77,7 @@ class ShapeController extends ChangeNotifier {
     _round++;
     _hint = null;
     _history.clear();
+    _redArrows.clear();
     _owner.fillRange(0, _owner.length, -1);
     for (var k = 0; k < level.paths.length; k++) {
       for (final p in level.paths[k]) {
@@ -130,11 +133,29 @@ class ShapeController extends ChangeNotifier {
     return true;
   }
 
+  /// Marks a blocked arrow as red so it stays highlighted and auto-exits
+  /// once its blocking obstacle clears.
+  void markBlocked(int k) {
+    if (!active(k)) return;
+    if (_redArrows.add(k)) {
+      notifyListeners();
+    }
+  }
+
+  /// Returns the first red (previously blocked) arrow that is now free to exit.
+  int? firstUnblockedRed() {
+    for (final k in _redArrows) {
+      if (isFree(k)) return k;
+    }
+    return null;
+  }
+
   void _remove(int k) {
     for (final cell in level.paths[k]) {
       _owner[cell] = -1;
     }
     _history.add(k);
+    _redArrows.remove(k);
     if (_hint == k) _hint = null;
   }
 

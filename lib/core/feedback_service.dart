@@ -8,32 +8,63 @@ import 'package:sky_level_map/sky_level_map.dart' show skyLevelMapButtonTapSound
 
 import '../logic/game_providers.dart';
 
-/// Plays sound effects via `audioplayers` and triggers haptics according
-/// to the user's Settings.
+class _SoundChannel {
+  _SoundChannel(this.assetPath, this.size);
+
+  final String assetPath;
+  final int size;
+  final List<AudioPlayer> players = [];
+  int nextIndex = 0;
+  bool warming = false;
+  bool ready = false;
+}
+
+/// Plays zero-latency pre-warmed sound effects via `audioplayers` and triggers
+/// non-blocking haptics according to the user's Settings.
 class FeedbackService {
   FeedbackService(this._ref) {
     arrowBlitzButtonTapSound = _handleGlobalButtonTap;
     skyLevelMapButtonTapSound = _handleGlobalButtonTap;
+    unawaited(warmUp());
   }
 
-  static const int _poolSize = 4;
+  static const String _clickAsset = 'sounds/click.wav';
+  static const String _exitAsset = 'sounds/exit.wav';
+  static const String _blockedAsset = 'sounds/blocked.wav';
+  static const String _completeAsset = 'sounds/complete.wav';
 
   final Ref _ref;
-  final List<AudioPlayer> _players = [];
-  int _nextPlayerIndex = 0;
+  final Map<String, _SoundChannel> _channels = {
+    _clickAsset: _SoundChannel(_clickAsset, 2),
+    _exitAsset: _SoundChannel(_exitAsset, 3),
+    _blockedAsset: _SoundChannel(_blockedAsset, 2),
+    _completeAsset: _SoundChannel(_completeAsset, 1),
+  };
   bool _audioSupported = true;
 
   void _handleGlobalButtonTap() {
-    onButtonTap();
+    unawaited(onButtonTap());
   }
 
-  AudioPlayer? _nextPlayer() {
-    if (!_audioSupported) return null;
-    if (_players.length < _poolSize) {
-      AudioPlayer? created;
+  /// Pre-creates and pre-loads every sound source once so taps play instantly
+  /// without decoding or disk latency.
+  Future<void> warmUp() async {
+    if (!_audioSupported) return;
+    for (final channel in _channels.values) {
+      if (channel.ready || channel.warming || !_audioSupported) continue;
+      channel.warming = true;
+      await _warmChannel(channel);
+      channel.warming = false;
+    }
+  }
+
+  Future<void> _warmChannel(_SoundChannel channel) async {
+    for (var i = 0; i < channel.size; i++) {
+      if (!_audioSupported) return;
+      AudioPlayer? player;
       runZonedGuarded(
         () {
-          created = AudioPlayer()..setPlayerMode(PlayerMode.lowLatency);
+          player = AudioPlayer()..setPlayerMode(PlayerMode.lowLatency);
         },
         (error, _) {
           if (error is MissingPluginException) {
@@ -41,68 +72,84 @@ class FeedbackService {
           }
         },
       );
-      if (created != null && _audioSupported) {
-        _players.add(created!);
-        return created;
+      if (player == null || !_audioSupported) return;
+      try {
+        await player!.setReleaseMode(ReleaseMode.stop);
+        await player!.setSource(AssetSource(channel.assetPath));
+        channel.players.add(player!);
+      } on MissingPluginException {
+        _audioSupported = false;
+        return;
+      } catch (_) {
+        // Ignore audio preload errors in headless environments.
       }
-      return null;
     }
-    final player = _players[_nextPlayerIndex];
-    _nextPlayerIndex = (_nextPlayerIndex + 1) % _poolSize;
-    return player;
+    channel.ready = channel.players.isNotEmpty;
   }
 
   Future<void> onButtonTap() async {
     final settings = _ref.read(settingsProvider);
     if (settings.vibrationEnabled) {
-      await HapticFeedback.selectionClick();
+      unawaited(HapticFeedback.selectionClick());
     }
     if (settings.soundEnabled) {
-      await _playAsset('sounds/click.wav');
+      unawaited(_playPreloaded(_clickAsset));
     }
   }
 
   Future<void> onValidTap() async {
     final settings = _ref.read(settingsProvider);
     if (settings.vibrationEnabled) {
-      await HapticFeedback.lightImpact();
+      unawaited(HapticFeedback.lightImpact());
     }
     if (settings.soundEnabled) {
-      await _playAsset('sounds/exit.wav');
+      unawaited(_playPreloaded(_exitAsset));
     }
   }
 
   Future<void> onBlockedTap() async {
     final settings = _ref.read(settingsProvider);
     if (settings.vibrationEnabled) {
-      await HapticFeedback.heavyImpact();
+      unawaited(HapticFeedback.mediumImpact());
     }
     if (settings.soundEnabled) {
-      await _playAsset('sounds/blocked.wav');
+      unawaited(_playPreloaded(_blockedAsset));
     }
   }
 
   Future<void> onBoardComplete() async {
     final settings = _ref.read(settingsProvider);
     if (settings.vibrationEnabled) {
-      await HapticFeedback.mediumImpact();
+      unawaited(HapticFeedback.mediumImpact());
     }
     if (settings.soundEnabled) {
-      await _playAsset('sounds/complete.wav');
+      unawaited(_playPreloaded(_completeAsset));
     }
   }
 
-  Future<void> _playAsset(String assetPath) async {
+  Future<void> _playPreloaded(String assetPath) async {
     if (!_audioSupported) return;
-    final player = _nextPlayer();
-    if (player == null) return;
+    final channel = _channels[assetPath];
+    if (channel == null) return;
+
+    if (channel.players.isEmpty) {
+      unawaited(_warmChannel(channel));
+      return;
+    }
+
+    final player = channel.players[channel.nextIndex];
+    channel.nextIndex = (channel.nextIndex + 1) % channel.players.length;
     try {
-      await player.stop();
-      await player.play(AssetSource(assetPath));
+      await player.seek(Duration.zero);
+      await player.resume();
     } on MissingPluginException {
       _audioSupported = false;
     } catch (_) {
-      // Ignore audio errors in headless/test environments without platform plugins.
+      try {
+        await player.play(AssetSource(assetPath));
+      } catch (_) {
+        // Ignore audio errors in headless/test environments.
+      }
     }
   }
 
@@ -113,10 +160,13 @@ class FeedbackService {
     if (identical(skyLevelMapButtonTapSound, _handleGlobalButtonTap)) {
       skyLevelMapButtonTapSound = null;
     }
-    for (final player in _players) {
-      player.dispose();
+    for (final channel in _channels.values) {
+      for (final player in channel.players) {
+        player.dispose();
+      }
+      channel.players.clear();
+      channel.ready = false;
     }
-    _players.clear();
   }
 }
 

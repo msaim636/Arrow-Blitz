@@ -9,12 +9,14 @@ class ShapeBoard extends StatefulWidget {
       this.onBlocked,
       this.onRemoved,
       this.onCleared,
+      this.onValidFeedback,
+      this.onBlockedFeedback,
       this.enabled = true,
       this.night = false,
       this.showControls = true});
   final ShapeController controller;
   final ValueChanged<int>? onBlocked, onRemoved;
-  final VoidCallback? onCleared;
+  final VoidCallback? onCleared, onValidFeedback, onBlockedFeedback;
   final bool enabled, night, showControls;
   @override
   State<ShapeBoard> createState() => _ShapeBoardState();
@@ -100,20 +102,40 @@ class _ShapeBoardState extends State<ShapeBoard>
     final k = model.ownerAt(t.dx.floor(), t.dy.floor());
     if (k == null) return;
     final legal = model.isFree(k);
-    setState(() {
-      if (legal) {
-        _out = k;
-      } else {
+    if (!legal) {
+      // Immediately mark red & fire subtle sound + vibration in sync with tap.
+      model.markBlocked(k);
+      widget.onBlockedFeedback?.call();
+      widget.onBlocked?.call(k);
+      setState(() {
         _bad = k;
+      });
+      final reduce = MediaQuery.disableAnimationsOf(context);
+      _clock.duration = Duration(milliseconds: reduce ? 1 : 170);
+      try {
+        await _clock.forward(from: 0).orCancel;
+      } on TickerCanceled {
+        return;
       }
+      if (!mounted) return;
+      setState(() {
+        _bad = null;
+      });
+      return;
+    }
+
+    await _animateAndRemove(k);
+  }
+
+  Future<void> _animateAndRemove(int k) async {
+    if (!mounted || !model.active(k)) return;
+    // Fire exit sound + light haptic immediately at tap start (zero delay).
+    widget.onValidFeedback?.call();
+    setState(() {
+      _out = k;
     });
     final reduce = MediaQuery.disableAnimationsOf(context);
-    _clock.duration = Duration(
-        milliseconds: reduce
-            ? 1
-            : legal
-                ? 310
-                : 205);
+    _clock.duration = Duration(milliseconds: reduce ? 1 : 265);
     try {
       await _clock.forward(from: 0).orCancel;
     } on TickerCanceled {
@@ -122,17 +144,20 @@ class _ShapeBoardState extends State<ShapeBoard>
     if (!mounted) return;
     setState(() {
       _out = null;
-      _bad = null;
     });
     if (!widget.enabled) return;
-    if (!legal) {
-      widget.onBlocked?.call(k);
-      return;
-    }
     final result = model.tryArrow(k);
     if (result == ShapeMove.removed || result == ShapeMove.cleared) {
       widget.onRemoved?.call(k);
-      if (result == ShapeMove.cleared) widget.onCleared?.call();
+      if (result == ShapeMove.cleared) {
+        widget.onCleared?.call();
+        return;
+      }
+      // Auto-exit any previously-blocked red arrows whose path is now clear.
+      final nextRed = model.firstUnblockedRed();
+      if (nextRed != null && widget.enabled) {
+        await _animateAndRemove(nextRed);
+      }
     }
   }
 
@@ -236,7 +261,7 @@ class _ShapePainter extends CustomPainter {
       if (k == model.hint) {
         color = night ? const Color(0xff0041a0) : const Color(0xff0077f9);
       }
-      if (k == bad) {
+      if (k == bad || model.redArrows.contains(k)) {
         color = const Color(0xffec304f);
       }
       _draw(c, b, a, color, 0, k == model.hint);
