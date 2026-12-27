@@ -19,7 +19,7 @@ class LevelGenerator {
     0xFF8B5CF6, // Violet
     0xFF10B981, // Emerald
     0xFF06B6D4, // Cyan
-    0xFFEC4899, // Pink
+    0xFF2563EB, // Blue
     0xFFFACC15, // Gold
   ];
 

@@ -95,11 +95,11 @@ class _SkyLevelMapState extends State<SkyLevelMap>
                   .clamp(56.0, math.max(56.0, height * .108))
                   .toDouble()
               : 0.0;
-          final available = height - safe.top - safe.bottom - footer;
+          final boardBottom = widget.showNavigation ? safe.bottom + footer : 0.0;
+          final available = height - safe.top - boardBottom;
           if (width < 1 || available < 1) return const SizedBox.shrink();
           final artWidth = math.min(width, available * .76);
           final boardLeft = (width - artWidth) / 2;
-          final boardBottom = safe.bottom + footer;
           // Reserve space for a usable Play target before laying out the
           // road. The camera can lose vertical room in split-screen mode.
           final naturalScale = math.min(

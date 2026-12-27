@@ -265,7 +265,7 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
                                             .onValidTap();
                                         if (arrow.isBonus) {
                                           _spawnDelta(
-                                            '+10',
+                                            '+20',
                                             const Color(0xFF10B981),
                                             tapPos,
                                           );

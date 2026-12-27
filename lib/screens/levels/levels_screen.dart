@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:arrowblitz_shapes/arrowblitz_shapes.dart';
 import 'package:arrowblitz_ui/arrowblitz_ui.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants.dart';
@@ -37,10 +36,6 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
   @override
   void initState() {
     super.initState();
-    SystemChrome.setEnabledSystemUIMode(
-      SystemUiMode.immersiveSticky,
-      overlays: [SystemUiOverlay.top],
-    );
     final initialId =
         ref.read(levelsProvider).levelNumber.clamp(1, LevelGenerator.totalLevels);
     final pack = _cachedPack;
@@ -53,7 +48,6 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
 
   @override
   void dispose() {
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _transitionTimer?.cancel();
     _board?.dispose();
     super.dispose();

@@ -139,7 +139,7 @@ void main() {
   });
 
   group('RapidController rules', () {
-    test('starts at 60s, ticks down, and subtracts 5s on wrong tap', () async {
+    test('starts at 90s, ticks down, and subtracts 5s on wrong tap', () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       final container = ProviderContainer(
@@ -150,17 +150,17 @@ void main() {
       final controller = container.read(rapidProvider.notifier);
       controller.startRapid(seed: 10, startTimer: false);
 
-      expect(container.read(rapidProvider).timeSeconds, 60);
+      expect(container.read(rapidProvider).timeSeconds, 90);
       expect(container.read(rapidProvider).boardCount, 0);
 
       controller.tick();
-      expect(container.read(rapidProvider).timeSeconds, 59);
+      expect(container.read(rapidProvider).timeSeconds, 89);
 
       controller.handleWrongTap();
-      expect(container.read(rapidProvider).timeSeconds, 54);
+      expect(container.read(rapidProvider).timeSeconds, 84);
     });
 
-    test('bonus arrow exit adds +10s, normal arrow exit adds +0s', () async {
+    test('bonus arrow exit adds +20s, normal arrow exit adds +0s', () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       final container = ProviderContainer(
@@ -178,10 +178,10 @@ void main() {
       );
 
       controller.handleArrowExit(normalArrow);
-      expect(container.read(rapidProvider).timeSeconds, 60);
+      expect(container.read(rapidProvider).timeSeconds, 90);
 
       controller.handleArrowExit(bonusArrow);
-      expect(container.read(rapidProvider).timeSeconds, 70);
+      expect(container.read(rapidProvider).timeSeconds, 110);
     });
 
     test('clearing board increments boardCount, carries time, and saves best score at 0s', () async {
@@ -194,7 +194,7 @@ void main() {
 
       final controller = container.read(rapidProvider.notifier);
       controller.startRapid(seed: 7, startTimer: false);
-      controller.tick(); // 59s remaining
+      controller.tick(); // 89s remaining
 
       // Clear all arrows on the first board.
       while (container.read(rapidProvider).boardCount == 0) {
@@ -207,7 +207,7 @@ void main() {
 
       final afterClear = container.read(rapidProvider);
       expect(afterClear.boardCount, 1);
-      expect(afterClear.timeSeconds, greaterThanOrEqualTo(59));
+      expect(afterClear.timeSeconds, greaterThanOrEqualTo(89));
       expect(afterClear.level.arrows, isNotEmpty);
 
       // Drain remaining time to 0 via wrong taps.

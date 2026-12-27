@@ -220,18 +220,6 @@ class _ShapePainter extends CustomPainter {
   final Animation<double> clock;
   final int? out, bad;
   final bool night;
-  static const _ink = [
-    Color(0xff081b47),
-    Color(0xff123164),
-    Color(0xff15427e),
-    Color(0xff1b5398)
-  ];
-  static const _darkInk = [
-    Color(0xfff6fbff),
-    Color(0xffd4ecff),
-    Color(0xffbcddff),
-    Color(0xff9cd3ff)
-  ];
 
   @override
   void paint(Canvas c, Size size) {
@@ -244,14 +232,7 @@ class _ShapePainter extends CustomPainter {
     for (int k = 0; k < b.paths.length; k++) {
       if (!model.active(k) || k == out) continue;
       final a = b.paths[k];
-      final avg = a.fold<int>(0, (v, p) => v + b.tone(p)) / a.length;
-      var color = (night ? _darkInk : _ink)[avg < 1.5
-          ? 0
-          : avg < 2.65
-              ? 1
-              : avg < 3.6
-                  ? 2
-                  : 3];
+      var color = night ? const Color(0xfff6fbff) : Colors.black;
       if (k == model.hint) {
         color = night ? const Color(0xff0041a0) : const Color(0xff0077f9);
       }

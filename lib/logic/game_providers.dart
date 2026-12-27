@@ -315,9 +315,9 @@ final levelsProvider = NotifierProvider<LevelsController, GameState>(
 );
 
 class RapidController extends Notifier<GameState> {
-  static const int initialSeconds = 60;
+  static const int initialSeconds = 90;
   static const int wrongTapPenaltySeconds = 5;
-  static const int bonusExitSeconds = 10;
+  static const int bonusExitSeconds = 20;
 
   static ShapePack? _cachedPack;
   static void setCachedPack(ShapePack pack) => _cachedPack = pack;
