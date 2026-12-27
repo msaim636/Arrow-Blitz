@@ -226,23 +226,11 @@ class _ShapePainter extends CustomPainter {
     Color(0xff15427e),
     Color(0xff1b5398)
   ];
-  static const _tone = [
-    Color(0xffd8edff),
-    Color(0xffe3f2ff),
-    Color(0xffedf7ff),
-    Color(0xffeff9ff)
-  ];
   static const _darkInk = [
     Color(0xfff6fbff),
     Color(0xffd4ecff),
     Color(0xffbcddff),
     Color(0xff9cd3ff)
-  ];
-  static const _darkTone = [
-    Color(0xff163967),
-    Color(0xff16355b),
-    Color(0xff112c51),
-    Color(0xff112847)
   ];
 
   @override
@@ -253,22 +241,6 @@ class _ShapePainter extends CustomPainter {
     c.clipRect(Offset.zero & size);
     c.translate(fit.origin.dx, fit.origin.dy);
     c.scale(fit.cell);
-    final paper = Paint()..isAntiAlias = false;
-    final shades = night ? _darkTone : _tone;
-    // Merge adjacent cells of the same tone, so no grid seams are drawn.
-    for (int y = 0; y < b.h; y++) {
-      for (int x = 0; x < b.w;) {
-        final value = b.tone(y * b.w + x), start = x;
-        do {
-          x++;
-        } while (x < b.w && b.tone(y * b.w + x) == value);
-        if (value != 0)
-          c.drawRect(
-              Rect.fromLTWH(
-                  start.toDouble(), y.toDouble(), (x - start).toDouble(), 1),
-              paper..color = shades[value - 1]);
-      }
-    }
     for (int k = 0; k < b.paths.length; k++) {
       if (!model.active(k) || k == out) continue;
       final a = b.paths[k];
