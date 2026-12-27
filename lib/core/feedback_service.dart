@@ -8,18 +8,8 @@ import 'package:sky_level_map/sky_level_map.dart' show skyLevelMapButtonTapSound
 
 import '../logic/game_providers.dart';
 
-class _SoundChannel {
-  _SoundChannel(this.assetPath, this.size);
-
-  final String assetPath;
-  final int size;
-  final List<AudioPlayer> players = [];
-  int nextIndex = 0;
-  bool warming = false;
-  bool ready = false;
-}
-
-/// Plays zero-latency pre-warmed sound effects via `audioplayers` and triggers
+/// Plays instant, zero-latency overlapping sound effects via pre-loaded
+/// [AudioPool]s (no `seek()` stalls or disk reloads on tap) and triggers
 /// non-blocking haptics according to the user's Settings.
 class FeedbackService {
   FeedbackService(this._ref) {
@@ -34,57 +24,66 @@ class FeedbackService {
   static const String _completeAsset = 'sounds/complete.wav';
 
   final Ref _ref;
-  final Map<String, _SoundChannel> _channels = {
-    _clickAsset: _SoundChannel(_clickAsset, 2),
-    _exitAsset: _SoundChannel(_exitAsset, 3),
-    _blockedAsset: _SoundChannel(_blockedAsset, 2),
-    _completeAsset: _SoundChannel(_completeAsset, 1),
-  };
+  final Map<String, AudioPool> _pools = {};
   bool _audioSupported = true;
+  bool _warming = false;
 
   void _handleGlobalButtonTap() {
     unawaited(onButtonTap());
   }
 
-  /// Pre-creates and pre-loads every sound source once so taps play instantly
-  /// without decoding or disk latency.
+  /// Pre-creates and pre-loads an [AudioPool] for each game sound so taps
+  /// trigger audio immediately without blocking the UI thread.
   Future<void> warmUp() async {
-    if (!_audioSupported) return;
-    for (final channel in _channels.values) {
-      if (channel.ready || channel.warming || !_audioSupported) continue;
-      channel.warming = true;
-      await _warmChannel(channel);
-      channel.warming = false;
-    }
+    if (!_audioSupported || _warming) return;
+    _warming = true;
+    await _ensurePool(_clickAsset, minPlayers: 2, maxPlayers: 4);
+    await _ensurePool(_exitAsset, minPlayers: 2, maxPlayers: 5);
+    await _ensurePool(_blockedAsset, minPlayers: 1, maxPlayers: 3);
+    await _ensurePool(_completeAsset, minPlayers: 1, maxPlayers: 2);
+    _warming = false;
   }
 
-  Future<void> _warmChannel(_SoundChannel channel) async {
-    for (var i = 0; i < channel.size; i++) {
-      if (!_audioSupported) return;
-      AudioPlayer? player;
-      runZonedGuarded(
-        () {
-          player = AudioPlayer()..setPlayerMode(PlayerMode.lowLatency);
-        },
-        (error, _) {
+  Future<AudioPool?> _ensurePool(
+    String assetPath, {
+    int minPlayers = 1,
+    int maxPlayers = 3,
+  }) async {
+    if (!_audioSupported) return null;
+    final existing = _pools[assetPath];
+    if (existing != null) return existing;
+
+    final completer = Completer<AudioPool?>();
+    runZonedGuarded(
+      () async {
+        try {
+          final pool = await AudioPool.createFromAsset(
+            path: assetPath,
+            minPlayers: minPlayers,
+            maxPlayers: maxPlayers,
+          );
+          if (_audioSupported) {
+            _pools[assetPath] = pool;
+            if (!completer.isCompleted) completer.complete(pool);
+          } else {
+            await pool.dispose();
+            if (!completer.isCompleted) completer.complete(null);
+          }
+        } catch (error) {
           if (error is MissingPluginException) {
             _audioSupported = false;
           }
-        },
-      );
-      if (player == null || !_audioSupported) return;
-      try {
-        await player!.setReleaseMode(ReleaseMode.stop);
-        await player!.setSource(AssetSource(channel.assetPath));
-        channel.players.add(player!);
-      } on MissingPluginException {
-        _audioSupported = false;
-        return;
-      } catch (_) {
-        // Ignore audio preload errors in headless environments.
-      }
-    }
-    channel.ready = channel.players.isNotEmpty;
+          if (!completer.isCompleted) completer.complete(null);
+        }
+      },
+      (error, _) {
+        if (error is MissingPluginException) {
+          _audioSupported = false;
+        }
+        if (!completer.isCompleted) completer.complete(null);
+      },
+    );
+    return completer.future;
   }
 
   Future<void> onButtonTap() async {
@@ -93,7 +92,7 @@ class FeedbackService {
       unawaited(HapticFeedback.selectionClick());
     }
     if (settings.soundEnabled) {
-      unawaited(_playPreloaded(_clickAsset));
+      unawaited(_play(_clickAsset));
     }
   }
 
@@ -103,7 +102,7 @@ class FeedbackService {
       unawaited(HapticFeedback.lightImpact());
     }
     if (settings.soundEnabled) {
-      unawaited(_playPreloaded(_exitAsset));
+      unawaited(_play(_exitAsset));
     }
   }
 
@@ -113,7 +112,7 @@ class FeedbackService {
       unawaited(HapticFeedback.mediumImpact());
     }
     if (settings.soundEnabled) {
-      unawaited(_playPreloaded(_blockedAsset));
+      unawaited(_play(_blockedAsset));
     }
   }
 
@@ -123,33 +122,20 @@ class FeedbackService {
       unawaited(HapticFeedback.mediumImpact());
     }
     if (settings.soundEnabled) {
-      unawaited(_playPreloaded(_completeAsset));
+      unawaited(_play(_completeAsset));
     }
   }
 
-  Future<void> _playPreloaded(String assetPath) async {
+  Future<void> _play(String assetPath) async {
     if (!_audioSupported) return;
-    final channel = _channels[assetPath];
-    if (channel == null) return;
-
-    if (channel.players.isEmpty) {
-      unawaited(_warmChannel(channel));
-      return;
-    }
-
-    final player = channel.players[channel.nextIndex];
-    channel.nextIndex = (channel.nextIndex + 1) % channel.players.length;
+    final pool = _pools[assetPath] ?? await _ensurePool(assetPath);
+    if (pool == null || !_audioSupported) return;
     try {
-      await player.seek(Duration.zero);
-      await player.resume();
+      await pool.start();
     } on MissingPluginException {
       _audioSupported = false;
     } catch (_) {
-      try {
-        await player.play(AssetSource(assetPath));
-      } catch (_) {
-        // Ignore audio errors in headless/test environments.
-      }
+      // Ignore audio errors in headless/test environments.
     }
   }
 
@@ -160,13 +146,10 @@ class FeedbackService {
     if (identical(skyLevelMapButtonTapSound, _handleGlobalButtonTap)) {
       skyLevelMapButtonTapSound = null;
     }
-    for (final channel in _channels.values) {
-      for (final player in channel.players) {
-        player.dispose();
-      }
-      channel.players.clear();
-      channel.ready = false;
+    for (final pool in _pools.values) {
+      unawaited(pool.dispose());
     }
+    _pools.clear();
   }
 }
 

@@ -38,13 +38,13 @@ class ArrowBlitzGame extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(10, 8, 10, 14),
           child: Column(
             children: [
-              // Compact 48px top HUD matching RapidScreen height & alignment
+              // Slightly enlarged top HUD for comfortable readability
               SizedBox(
-                height: 48,
+                height: 56,
                 width: double.infinity,
                 child: _hud(),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               // Expanded white board card matching RapidScreen exact size
               Expanded(
                 child: _surface(
@@ -66,11 +66,11 @@ class ArrowBlitzGame extends StatelessWidget {
                             ),
                           ),
                         ),
-                        // Compact Hint + Difficulty controls nested inside the board card
+                        // Hint + Difficulty controls nested inside the board card
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+                          padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
                           child: SizedBox(
-                            height: 38,
+                            height: 46,
                             child: Stack(
                               alignment: Alignment.center,
                               children: [
@@ -99,71 +99,74 @@ class ArrowBlitzGame extends StatelessWidget {
             Icons.arrow_back_ios_new_rounded,
             'Back',
             onBack,
-            diameter: 40,
+            diameter: 44,
           ),
           const SizedBox(width: 6),
           Expanded(
-            child: _surface(
-              radius: 22,
-              lift: 3,
-              border: 1.8,
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _text('Level $level', 17, title: true),
-                      const SizedBox(width: 10),
-                      Container(
-                        width: 1.5,
-                        height: 18,
-                        color: const Color(0x330861c8),
-                      ),
-                      const SizedBox(width: 8),
-                      Semantics(
-                        label: '$arrows arrows',
-                        excludeSemantics: true,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const _Sprite(_Symbol.turn, 18),
-                            const SizedBox(width: 4),
-                            _text('$arrows', 16, title: true),
-                          ],
+            child: SizedBox(
+              height: 46,
+              child: _surface(
+                radius: 23,
+                lift: 3,
+                border: 1.8,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _text('Level $level', 20, title: true),
+                        const SizedBox(width: 11),
+                        Container(
+                          width: 1.6,
+                          height: 22,
+                          color: const Color(0x330861c8),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Container(
-                        width: 1.5,
-                        height: 18,
-                        color: const Color(0x330861c8),
-                      ),
-                      const SizedBox(width: 8),
-                      Semantics(
-                        label: '$lives lives out of $maxLives',
-                        excludeSemantics: true,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (int i = 0; i < maxLives; ++i)
-                              Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 1),
-                                child: Icon(
-                                  Icons.favorite_rounded,
-                                  size: 20,
-                                  color: i < lives
-                                      ? const Color(0xfff02c50)
-                                      : const Color(0xffb1cee8),
+                        const SizedBox(width: 10),
+                        Semantics(
+                          label: '$arrows arrows',
+                          excludeSemantics: true,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const _Sprite(_Symbol.turn, 21),
+                              const SizedBox(width: 5),
+                              _text('$arrows', 19, title: true),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 11),
+                        Container(
+                          width: 1.6,
+                          height: 22,
+                          color: const Color(0x330861c8),
+                        ),
+                        const SizedBox(width: 10),
+                        Semantics(
+                          label: '$lives lives out of $maxLives',
+                          excludeSemantics: true,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (int i = 0; i < maxLives; ++i)
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 1.5),
+                                  child: Icon(
+                                    Icons.favorite_rounded,
+                                    size: 24,
+                                    color: i < lives
+                                        ? const Color(0xfff02c50)
+                                        : const Color(0xffb1cee8),
+                                  ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -174,7 +177,7 @@ class ArrowBlitzGame extends StatelessWidget {
             Icons.settings_rounded,
             'Settings',
             onSettings,
-            diameter: 40,
+            diameter: 44,
           ),
         ],
       );
@@ -212,8 +215,8 @@ class ArrowBlitzGame extends StatelessWidget {
     final showAd = hints == 0;
     final action = showAd ? (onWatchAdForHint ?? onHint) : onHint;
     return SizedBox(
-      width: showAd ? 132 : 122,
-      height: 36,
+      width: showAd ? 156 : 144,
+      height: 44,
       child: _Tap(
         key: const ValueKey('ab-hint'),
         label: showAd ? 'Watch ad for a hint' : 'Hint, $hints available',
@@ -221,46 +224,46 @@ class ArrowBlitzGame extends StatelessWidget {
         child: Opacity(
           opacity: (action == null && !showAd) ? .65 : 1.0,
           child: _surface(
-            radius: 18,
+            radius: 22,
             tint: _Tint.blue,
-            border: 1.6,
-            lift: 2.6,
+            border: 1.7,
+            lift: 3.0,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 9),
+              padding: const EdgeInsets.symmetric(horizontal: 11),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   const Icon(
                     Icons.lightbulb_rounded,
-                    size: 19,
+                    size: 23,
                     color: Color(0xffffda39),
                     shadows: [
                       Shadow(
                         color: Color(0x75013b8f),
                         offset: Offset(0, 1.5),
-                        blurRadius: 1.2,
+                        blurRadius: 1.4,
                       ),
                     ],
                   ),
-                  const SizedBox(width: 4),
-                  _text('Hint', 16, title: true, shaded: true, color: _white),
-                  const SizedBox(width: 7),
+                  const SizedBox(width: 5),
+                  _text('Hint', 19, title: true, shaded: true, color: _white),
+                  const SizedBox(width: 9),
                   Flexible(
                     child: _tag(
                       showAd
                           ? [
                               const Icon(
                                 Icons.play_circle_filled_rounded,
-                                size: 13,
+                                size: 15,
                                 color: Color(0xffff8a00),
                               ),
-                              const SizedBox(width: 2),
-                              _text('AD', 11.5, title: true, color: _ink),
+                              const SizedBox(width: 2.5),
+                              _text('AD', 13, title: true, color: _ink),
                             ]
-                          : [_text('$hints', 13, title: true, color: _ink)],
+                          : [_text('$hints', 15, title: true, color: _ink)],
                       fill: showAd ? const Color(0xfffff7d6) : _white,
-                      height: 21,
-                      pad: showAd ? 6 : 7,
+                      height: 25,
+                      pad: showAd ? 7 : 8,
                     ),
                   ),
                 ],
