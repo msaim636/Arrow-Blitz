@@ -15,6 +15,7 @@ class ArrowBlitzGame extends StatelessWidget {
     required this.onSettings,
     required this.onDifficulty,
     required this.onHint,
+    this.onWatchAdForHint,
     this.maxLives = 3,
     this.night = false,
     this.boardColor = Colors.white,
@@ -25,7 +26,7 @@ class ArrowBlitzGame extends StatelessWidget {
   final int level, arrows, lives, maxLives, hints;
   final String difficulty;
   final VoidCallback onBack, onSettings, onDifficulty;
-  final VoidCallback? onHint;
+  final VoidCallback? onHint, onWatchAdForHint;
   final Color boardColor;
   final bool night;
 
@@ -235,53 +236,67 @@ class ArrowBlitzGame extends StatelessWidget {
         ),
       );
 
-  Widget _hint() => SizedBox(
-        width: 174,
-        height: 53,
-        child: _Tap(
-          key: const ValueKey('ab-hint'),
-          label: 'Hint, $hints available',
-          go: onHint,
-          child: Opacity(
-            opacity: onHint == null ? .65 : 1.0,
-            child: _surface(
-              radius: 26,
-              tint: _Tint.blue,
-              border: 1.9,
-              lift: 3.6,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 13),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.lightbulb_rounded,
-                      size: 30,
-                      color: Color(0xffffda39),
-                      shadows: [
-                        Shadow(
-                          color: Color(0x75013b8f),
-                          offset: Offset(0, 2),
-                          blurRadius: 1.8,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(width: 6),
-                    _text('Hint', 24, title: true, shaded: true, color: _white),
-                    const SizedBox(width: 13),
-                    Flexible(
-                      child: _tag(
-                        [_text('$hints', 18, title: true, color: _ink)],
-                        fill: _white,
-                        height: 29,
-                        pad: 10,
+  Widget _hint() {
+    final showAd = hints == 0;
+    final action = showAd ? (onWatchAdForHint ?? onHint) : onHint;
+    return SizedBox(
+      width: showAd ? 190 : 174,
+      height: 53,
+      child: _Tap(
+        key: const ValueKey('ab-hint'),
+        label: showAd ? 'Watch ad for a hint' : 'Hint, $hints available',
+        go: action,
+        child: Opacity(
+          opacity: (action == null && !showAd) ? .65 : 1.0,
+          child: _surface(
+            radius: 26,
+            tint: _Tint.blue,
+            border: 1.9,
+            lift: 3.6,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 13),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.lightbulb_rounded,
+                    size: 30,
+                    color: Color(0xffffda39),
+                    shadows: [
+                      Shadow(
+                        color: Color(0x75013b8f),
+                        offset: Offset(0, 2),
+                        blurRadius: 1.8,
                       ),
+                    ],
+                  ),
+                  const SizedBox(width: 6),
+                  _text('Hint', 24, title: true, shaded: true, color: _white),
+                  const SizedBox(width: 11),
+                  Flexible(
+                    child: _tag(
+                      showAd
+                          ? [
+                              const Icon(
+                                Icons.play_circle_filled_rounded,
+                                size: 18,
+                                color: Color(0xffff8a00),
+                              ),
+                              const SizedBox(width: 3),
+                              _text('AD', 15, title: true, color: _ink),
+                            ]
+                          : [_text('$hints', 18, title: true, color: _ink)],
+                      fill: showAd ? const Color(0xfffff7d6) : _white,
+                      height: 29,
+                      pad: showAd ? 8 : 10,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }

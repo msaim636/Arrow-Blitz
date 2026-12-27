@@ -296,6 +296,12 @@ class LevelsController extends Notifier<GameState> {
     state = state.copyWith(hintsRemaining: state.hintsRemaining - 1);
   }
 
+  /// Grants [count] hint(s), e.g. after watching a rewarded ad.
+  void addHint([int count = 1]) {
+    if (count <= 0) return;
+    state = state.copyWith(hintsRemaining: state.hintsRemaining + count);
+  }
+
   /// Marks the active shape level as completed once and unlocks the next level.
   void completeShapeLevel(int levelNumber) {
     _autoExitTimer?.cancel();

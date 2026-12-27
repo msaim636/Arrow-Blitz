@@ -211,6 +211,63 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
     });
   }
 
+  /// Rewarded Ad slot for earning +1 hint when free hints run out.
+  /// Replace the dialog body with your ad SDK (e.g. AdMob RewardedAd) call.
+  Future<void> _showRewardedHintAd(
+    BuildContext context,
+    ShapeController board,
+  ) async {
+    final earned = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Row(
+          children: [
+            Icon(
+              Icons.play_circle_filled_rounded,
+              color: Color(0xFFFF8A00),
+              size: 28,
+            ),
+            SizedBox(width: 8),
+            Text('Get a Free Hint'),
+          ],
+        ),
+        content: const Text(
+          'Watch a short ad to unlock +1 hint for this level.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              ref.read(feedbackProvider).onButtonTap();
+              Navigator.of(dialogContext).pop(false);
+            },
+            child: const Text('Cancel'),
+          ),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF0879E8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+            ),
+            onPressed: () {
+              ref.read(feedbackProvider).onButtonTap();
+              Navigator.of(dialogContext).pop(true);
+            },
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: const Text('Watch Ad'),
+          ),
+        ],
+      ),
+    );
+    if (earned == true && mounted) {
+      ref.read(levelsProvider.notifier).addHint(1);
+      if (board.hint == null && board.requestHint()) {
+        ref.read(levelsProvider.notifier).consumeHint();
+      }
+    }
+  }
+
   void _showSettings(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
@@ -308,6 +365,8 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
                     }
                   }
                 : null,
+            onWatchAdForHint:
+                canInteract ? () => _showRewardedHintAd(context, board) : null,
             night: isDark,
             boardColor: isDark ? AppColors.darkSurface : Colors.white,
           );
