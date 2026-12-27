@@ -1,14 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:arrowblitz_rapid/arrowblitz_rapid.dart' as rapid_pack;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../core/constants.dart';
 import '../models/arrow.dart';
 import '../models/game_state.dart';
-import '../models/level.dart';
 import 'generator.dart';
 import 'path_check.dart';
 import 'patterns.dart';
@@ -315,19 +312,13 @@ final levelsProvider = NotifierProvider<LevelsController, GameState>(
 );
 
 class RapidController extends Notifier<GameState> {
-  static const int initialSeconds = 90;
+  static const int initialSeconds = 60;
   static const int wrongTapPenaltySeconds = 5;
-  static const int bonusExitSeconds = 20;
-
-  static rapid_pack.RapidPack? _cachedPack;
-  static void setCachedPack(rapid_pack.RapidPack pack) => _cachedPack = pack;
+  static const int bonusExitSeconds = 10;
 
   Timer? _timer;
   Timer? _autoExitTimer;
   int _boardSeed = 1;
-  List<int> _shuffledIds = const [];
-  int _shuffleIndex = 0;
-  int _rapidToken = 0;
 
   @override
   GameState build() {
@@ -338,104 +329,32 @@ class RapidController extends Notifier<GameState> {
     return _createBoardState(seed: 1, boardCount: 0, timeSeconds: initialSeconds);
   }
 
-  void _initShuffle(int seed) {
-    final rng = math.Random(seed);
-    final ids = List<int>.generate(LevelGenerator.totalLevels, (i) => i + 1)
-      ..shuffle(rng);
-    _shuffledIds = ids;
-    _shuffleIndex = 0;
-  }
-
-  int _currentShuffledId() {
-    if (_shuffledIds.isEmpty) return 1;
-    return _shuffledIds[_shuffleIndex % _shuffledIds.length];
-  }
-
-  Level _levelFromRapidShape(rapid_pack.RapidLevel shape, int seed) {
-    final rng = math.Random(seed ^ 0x5A5A);
-    final total = shape.paths.length;
-    final bonusCount = math.max(1, (total * 0.15).round());
-    final bonusIndices = List<int>.generate(total, (i) => i)..shuffle(rng);
-    final bonusSet = bonusIndices.take(bonusCount).toSet();
-
-    final arrows = <Arrow>[];
-    for (var i = 0; i < total; i++) {
-      final path = shape.paths[i];
-      final cells = [
-        for (final p in path) GridCell(p ~/ shape.w, p % shape.w),
-      ];
-      final tail = cells[cells.length - 2];
-      final head = cells.last;
-      final dRow = head.row - tail.row;
-      final dCol = head.col - tail.col;
-      final dir = dCol == 1
-          ? ArrowDirection.right
-          : dCol == -1
-              ? ArrowDirection.left
-              : dRow == 1
-                  ? ArrowDirection.down
-                  : ArrowDirection.up;
-      final isBonus = bonusSet.contains(i);
-      arrows.add(
-        Arrow(
-          id: 'rapid_${shape.id}_$i',
-          cells: cells,
-          direction: dir,
-          isBonus: isBonus,
-          colorValue: isBonus
-              ? AppColors.bonusArrowValues[
-                  rng.nextInt(AppColors.bonusArrowValues.length)]
-              : AppColors.arrowLineValue,
-        ),
-      );
-    }
-
-    final playable = <GridCell>{
-      for (var p = 0; p < shape.mask.length; p++)
-        if (shape.tone(p) > 0) GridCell(p ~/ shape.w, p % shape.w),
-    };
-
-    return Level(
-      rows: shape.h,
-      columns: shape.w,
-      arrows: arrows,
-      playableCells: playable,
-    );
-  }
-
   int _rapidColumnsForBoard(int boardCount) =>
-      math.min(44, 20 + boardCount * 4);
+      math.min(34, 18 + boardCount * 2);
 
   GameState _createBoardState({
     required int seed,
     required int boardCount,
     required int timeSeconds,
   }) {
-    final pack = _cachedPack;
-    final Level level;
-    if (pack != null) {
-      final shapeId = _currentShuffledId();
-      level = _levelFromRapidShape(pack.level(shapeId), seed);
-    } else {
-      final cols = _rapidColumnsForBoard(boardCount);
-      final rows = (cols * 1.5).round();
-      level = LevelGenerator.generate(
-        rows: rows,
-        columns: cols,
-        seed: seed,
-        minArrowLength: 2,
-        maxArrowLength: 14,
-        includeBonusArrows: true,
-        complexityLevel: 60 + boardCount * 20,
-      );
-    }
+    final cols = _rapidColumnsForBoard(boardCount);
+    final rows = (cols * 1.45).round();
+    final level = LevelGenerator.generate(
+      rows: rows,
+      columns: cols,
+      seed: seed,
+      minArrowLength: 3,
+      maxArrowLength: 16,
+      includeBonusArrows: true,
+      complexityLevel: 80 + boardCount * 25,
+    );
     return GameState(
       mode: GameMode.rapid,
       lives: 0,
       timeSeconds: timeSeconds,
       boardCount: boardCount,
       levelNumber: seed,
-      difficulty: boardCount >= 3 ? 'Extreme' : 'Hard',
+      difficulty: boardCount >= 2 ? 'Extreme' : 'Hard',
       level: level,
       initialLevel: level,
     );
@@ -445,8 +364,6 @@ class RapidController extends Notifier<GameState> {
     _timer?.cancel();
     _autoExitTimer?.cancel();
     _boardSeed = seed ?? DateTime.now().millisecondsSinceEpoch;
-    _initShuffle(_boardSeed);
-    final token = ++_rapidToken;
     state = _createBoardState(
       seed: _boardSeed,
       boardCount: 0,
@@ -454,22 +371,6 @@ class RapidController extends Notifier<GameState> {
     );
     if (startTimer) {
       _startTicker();
-      if (_cachedPack == null) {
-        unawaited(_loadPackAndApply(token));
-      }
-    }
-  }
-
-  Future<void> _loadPackAndApply(int token) async {
-    try {
-      final pack = await rapid_pack.RapidPack.load();
-      _cachedPack = pack;
-      if (!ref.mounted || token != _rapidToken || state.isGameOver) return;
-      final level =
-          _levelFromRapidShape(pack.level(_currentShuffledId()), _boardSeed);
-      state = state.copyWith(level: level, initialLevel: level);
-    } catch (_) {
-      // Keep procedural board if asset loading is unavailable.
     }
   }
 
@@ -531,7 +432,6 @@ class RapidController extends Notifier<GameState> {
   void _advanceRapidBoard(int addedTime) {
     final nextBoardCount = state.boardCount + 1;
     _boardSeed += 1;
-    _shuffleIndex += 1;
     ref.read(progressProvider.notifier).updateRapidBestScore(nextBoardCount);
     state = _createBoardState(
       seed: _boardSeed,
