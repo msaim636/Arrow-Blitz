@@ -10,7 +10,9 @@ import '../../core/constants.dart';
 import '../../core/feedback_service.dart';
 import '../../logic/game_providers.dart';
 import '../../logic/generator.dart';
+import '../../models/arrow.dart';
 import '../../models/game_state.dart';
+import '../../models/level.dart';
 import '../home/home_screen.dart';
 import '../result/result_screen.dart';
 
@@ -127,9 +129,52 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
     _scheduleResultNavigation(isWin: true, levelNum: levelId);
   }
 
+  Level _shapeToPreviewLevel(ShapeLevel shape) {
+    final arrows = <Arrow>[];
+    for (var i = 0; i < shape.paths.length; i++) {
+      final path = shape.paths[i];
+      final cells = [
+        for (final p in path) GridCell(p ~/ shape.w, p % shape.w),
+      ];
+      final tail = cells[cells.length - 2];
+      final head = cells.last;
+      final dRow = head.row - tail.row;
+      final dCol = head.col - tail.col;
+      final dir = dCol == 1
+          ? ArrowDirection.right
+          : dCol == -1
+              ? ArrowDirection.left
+              : dRow == 1
+                  ? ArrowDirection.down
+                  : ArrowDirection.up;
+      arrows.add(
+        Arrow(
+          id: 'preview_${shape.id}_$i',
+          cells: cells,
+          direction: dir,
+          colorValue: 0xFF0B2A59,
+        ),
+      );
+    }
+
+    final playable = <GridCell>{
+      for (var p = 0; p < shape.mask.length; p++)
+        if (shape.tone(p) > 0) GridCell(p ~/ shape.w, p % shape.w),
+    };
+
+    return Level(
+      rows: shape.h,
+      columns: shape.w,
+      arrows: arrows,
+      playableCells: playable,
+    );
+  }
+
   void _scheduleResultNavigation({required bool isWin, required int levelNum}) {
     if (_navigatedToResult) return;
     _navigatedToResult = true;
+    final preview =
+        isWin && _board != null ? _shapeToPreviewLevel(_board!.level) : null;
 
     _transitionTimer = Timer(const Duration(milliseconds: 360), () {
       if (!mounted) return;
@@ -147,6 +192,7 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
             mode: GameMode.levels,
             score: levelNum,
             bestScore: ref.read(progressProvider).unlockedLevel,
+            previewLevel: preview,
             onPrimaryAction: (resultContext, resultRef) {
               if (isWin && levelNum >= LevelGenerator.totalLevels) {
                 Navigator.of(resultContext).popUntil((r) => r.isFirst);
