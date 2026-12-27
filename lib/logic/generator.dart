@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import '../models/arrow.dart';
 import '../models/level.dart';
-import 'path_check.dart';
 
 /// Pure Dart procedural level generator and solver.
 ///
@@ -16,9 +15,12 @@ class LevelGenerator {
   static const int totalLevels = 250;
   static const int _defaultArrowColor = 0xFF1F2544;
   static const List<int> _bonusColors = [
-    0xFFFF8A00,
-    0xFF8B5CF6,
-    0xFF10B981,
+    0xFFFF8A00, // Orange
+    0xFF8B5CF6, // Violet
+    0xFF10B981, // Emerald
+    0xFF06B6D4, // Cyan
+    0xFFEC4899, // Pink
+    0xFFFACC15, // Gold
   ];
 
   /// Generates a deterministic level for [levelNumber] (1..250) using [mask]
@@ -31,9 +33,7 @@ class LevelGenerator {
   }) {
     final safeLevel = levelNumber.clamp(1, totalLevels);
     final actualRows = rows ?? gridSize;
-    final maxLen = gridSize <= 4
-        ? gridSize
-        : (gridSize <= 6 ? 5 : (7 + ((safeLevel - 1) ~/ 30)).clamp(7, 11));
+    final maxLen = (9 + (safeLevel ~/ 40)).clamp(9, 15);
 
     return generate(
       rows: actualRows,
@@ -47,15 +47,15 @@ class LevelGenerator {
     );
   }
 
-  /// Synchronous deterministic level generator (used when no async icon mask
-  /// has been sampled yet, e.g. initial placeholder or unit tests).
+  /// Synchronous deterministic level generator for full-grid Levels 1..250.
   static Level generateForLevel(int levelNumber) {
     final safeLevel = levelNumber.clamp(1, totalLevels);
-    final gridSize = gridSizeForLevel(safeLevel);
-    final maxLen = gridSize <= 4 ? gridSize : (gridSize <= 6 ? 5 : 10);
+    final cols = gridSizeForLevel(safeLevel);
+    final rows = rowsForLevel(safeLevel);
+    final maxLen = (9 + (safeLevel ~/ 40)).clamp(9, 15);
     return generate(
-      rows: gridSize,
-      columns: gridSize,
+      rows: rows,
+      columns: cols,
       seed: safeLevel,
       minArrowLength: 2,
       maxArrowLength: maxLen,
@@ -64,15 +64,22 @@ class LevelGenerator {
     );
   }
 
-  /// Progressive grid size: starts at 3x3 (Level 1), 4x4 (Level 2), etc.
+  /// Progressive grid columns:
+  /// - Levels 1..50: normal full-screen portrait grids (14..20 columns)
+  /// - Levels 51..250: continuously expanding grids (21..44 columns)
   static int gridSizeForLevel(int levelNumber) {
     final s = levelNumber.clamp(1, totalLevels);
-    if (s <= 8) return s + 2; // 1->3, 2->4, 3->5, ..., 8->10
-    if (s <= 10) return 12 + (s - 9) * 2; // 9->12, 10->14
-    if (s <= 50) return 16;
-    if (s <= 110) return 20;
-    if (s <= 180) return 26;
-    return 32;
+    if (s <= 10) return 14;
+    if (s <= 25) return 16;
+    if (s <= 40) return 18;
+    if (s <= 50) return 20;
+    return 21 + ((s - 51) * 23 ~/ 199);
+  }
+
+  /// Portrait full-screen row count matching [gridSizeForLevel].
+  static int rowsForLevel(int levelNumber) {
+    final cols = gridSizeForLevel(levelNumber);
+    return (cols * 1.55).round();
   }
 
   /// Generates a dense, tightly-packed board of size [rows] x [columns] using [seed].
@@ -89,11 +96,12 @@ class LevelGenerator {
     Set<GridCell>? playableCells,
     int complexityLevel = 1,
   }) {
-    // Build candidates and keep the one with 100% coverage, a balanced mix of
-    // short/medium/long arrows, and deeper dependency chains for level 50+.
+    // Build candidates and keep the toughest solvable board: 100% coverage,
+    // minimal opening exits, and deep interlocking dependency chains.
     late Level best;
     var bestScore = double.negativeInfinity;
-    final attempts = complexityLevel >= 50 ? 6 : 5;
+    final totalCells = playableCells?.length ?? rows * columns;
+    final attempts = totalCells > 1400 ? 2 : (totalCells > 700 ? 3 : 4);
     for (var attempt = 0; attempt < attempts; attempt++) {
       final candidate = _generateOnce(
         rows: rows,
@@ -105,7 +113,7 @@ class LevelGenerator {
       );
       final score = _score(
         candidate,
-        playableCells?.length ?? rows * columns,
+        totalCells,
         complexityLevel: complexityLevel,
       );
       if (score > bestScore) {
@@ -150,29 +158,33 @@ class LevelGenerator {
     var longCount = 0;
     var openingExits = 0;
 
+    final occupied = <GridCell>{
+      for (final a in level.arrows) ...a.cells,
+    };
+
     for (final a in level.arrows) {
       used += a.cells.length;
       if (a.cells.length <= 3) {
         shortCount++;
-      } else if (a.cells.length <= 6) {
+      } else if (a.cells.length <= 7) {
         mediumCount++;
       } else {
         longCount++;
       }
-      if (complexityLevel >= 50 && PathCheck.canExit(a, level)) {
+      if (_isRayClear(a.head, a.direction, level.rows, level.columns, occupied)) {
         openingExits++;
       }
     }
 
     final n = level.arrows.length;
-    // Reward 100% coverage, higher arrow count, and a mix of short/medium/long.
+    // Reward 100% coverage, higher arrow count, interlocking mix, and
+    // heavily penalize easy opening exits from Level 1 onward.
     final coverage = used / totalCells;
     final mixBonus =
         (shortCount > 0 ? 0.3 : 0.0) +
         (mediumCount > 0 ? 0.3 : 0.0) +
         (longCount > 0 ? 0.3 : 0.0);
-    final openingPenalty =
-        complexityLevel >= 50 ? (openingExits / n) * 1.2 : 0.0;
+    final openingPenalty = (openingExits / n) * 3.0;
 
     return 4.0 * coverage + mixBonus + (n / totalCells) - openingPenalty;
   }
@@ -234,9 +246,16 @@ class LevelGenerator {
         if (!free(head)) continue;
         final directions = List<ArrowDirection>.from(ArrowDirection.values)
           ..shuffle(rng);
+        // Prefer directions with longer exit rays so early arrows point inward
+        // across the board and get blocked by later arrows (deepest puzzles).
+        directions.sort((a, b) {
+          final rayLenA = _rayLength(head, a, rows, columns);
+          final rayLenB = _rayLength(head, b, rows, columns);
+          return rayLenB.compareTo(rayLenA);
+        });
         for (final dir in directions) {
+          if (!_isRayClear(head, dir, rows, columns, occupied)) continue;
           final ray = _computeExitRay(head, dir, rows, columns).toSet();
-          if (ray.any(occupied.contains)) continue;
 
           final target = math.max(
             passMin,
@@ -260,9 +279,9 @@ class LevelGenerator {
               final room = ArrowDirection.values
                   .where((n) => open(cell.step(n)))
                   .length;
-              // Hug walls and neighbours (parallel lanes) and avoid zigzags.
-              final turn = d == travel ? 0.0 : (run < 2 ? 2.5 : 0.9);
-              final cost = room + turn + rng.nextDouble() * 0.8;
+              // Encourage interlocking turns so arrows weave around each other.
+              final turn = d == travel ? 0.0 : (run < 2 ? 1.4 : 0.5);
+              final cost = room + turn + rng.nextDouble() * 0.9;
               if (cost < bestCost) {
                 bestCost = cost;
                 next = cell;
@@ -289,8 +308,15 @@ class LevelGenerator {
       }
     }
 
+    // Track cells lying in any existing arrow's exit ray for O(1) safe-extension checks.
+    final rayCells = <GridCell>{
+      for (final a in arrows)
+        ..._computeExitRay(a.head, a.direction, rows, columns),
+    };
+
     // Fill leftover gaps by lengthening tails, keeping the board solvable.
     var changed = true;
+    var solveBudget = allCells.length > 1000 ? 120 : 350;
     while (changed) {
       changed = false;
       for (var i = 0; i < arrows.length; i++) {
@@ -304,6 +330,14 @@ class LevelGenerator {
             direction: arrow.direction,
             colorValue: arrow.colorValue,
           );
+          if (!rayCells.contains(cell)) {
+            arrows[i] = longer;
+            occupied.add(cell);
+            changed = true;
+            break;
+          }
+          if (solveBudget <= 0) continue;
+          solveBudget--;
           arrows[i] = longer;
           final trial = Level(rows: rows, columns: columns, arrows: arrows);
           if (solve(trial) != null) {
@@ -316,7 +350,7 @@ class LevelGenerator {
       }
     }
 
-    // If any single cells still remain, fill them with 1-cell arrows if solvable.
+    // Fill any remaining isolated single cells with compact 1-cell arrows if solvable.
     for (final cell in allCells) {
       if (!free(cell)) continue;
       for (final d in ArrowDirection.values) {
@@ -356,9 +390,8 @@ class LevelGenerator {
     while (remaining.isNotEmpty) {
       final blocked = <Arrow>[];
       for (final arrow in remaining) {
-        final ray = _computeExitRay(
-            arrow.head, arrow.direction, level.rows, level.columns);
-        if (ray.any(occupied.contains)) {
+        if (!_isRayClear(
+            arrow.head, arrow.direction, level.rows, level.columns, occupied)) {
           blocked.add(arrow);
         } else {
           solution.add(arrow);
@@ -370,6 +403,42 @@ class LevelGenerator {
     }
 
     return solution;
+  }
+
+  static int _rayLength(
+    GridCell head,
+    ArrowDirection dir,
+    int rows,
+    int columns,
+  ) {
+    switch (dir) {
+      case ArrowDirection.up:
+        return head.row;
+      case ArrowDirection.down:
+        return rows - 1 - head.row;
+      case ArrowDirection.left:
+        return head.col;
+      case ArrowDirection.right:
+        return columns - 1 - head.col;
+    }
+  }
+
+  static bool _isRayClear(
+    GridCell head,
+    ArrowDirection dir,
+    int rows,
+    int columns,
+    Set<GridCell> occupied,
+  ) {
+    var current = head.step(dir);
+    while (current.row >= 0 &&
+        current.row < rows &&
+        current.col >= 0 &&
+        current.col < columns) {
+      if (occupied.contains(current)) return false;
+      current = current.step(dir);
+    }
+    return true;
   }
 
   static int _edgeDistance(GridCell cell, int rows, int columns) {

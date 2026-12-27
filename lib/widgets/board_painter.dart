@@ -45,6 +45,8 @@ class BoardView extends StatefulWidget {
 
 class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
   final List<_ActiveExitAnimation> _exitingAnimations = [];
+  final TransformationController _transformController =
+      TransformationController();
   AnimationController? _shakeController;
   String? _shakingArrowId;
 
@@ -54,13 +56,14 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
       anim.controller.dispose();
     }
     _shakeController?.dispose();
+    _transformController.dispose();
     super.dispose();
   }
 
   @override
   void didUpdateWidget(covariant BoardView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Clear animations if the board was reset or replaced with a different size.
+    // Clear animations and reset zoom if the board was reset or replaced with a different size.
     if (oldWidget.level.rows != widget.level.rows ||
         oldWidget.level.columns != widget.level.columns) {
       for (final anim in _exitingAnimations) {
@@ -69,6 +72,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
       _exitingAnimations.clear();
       _shakeController?.stop();
       _shakingArrowId = null;
+      _transformController.value = Matrix4.identity();
       return;
     }
 
@@ -86,7 +90,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
   void _startExitAnimation(Arrow arrow) {
     final controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 320),
+      duration: const Duration(milliseconds: 360),
     );
     final entry = _ActiveExitAnimation(arrow: arrow, controller: controller);
     _exitingAnimations.add(entry);
@@ -177,46 +181,75 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
           ?_shakeController,
         ];
 
+        final maxZoom = math.max(5.0, widget.level.columns / 5.5);
         return InteractiveViewer(
+          transformationController: _transformController,
           minScale: 0.8,
-          maxScale: 3.0,
-          boundaryMargin: const EdgeInsets.all(24),
+          maxScale: maxZoom,
+          boundaryMargin: const EdgeInsets.all(36),
           child: Center(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapDown: (details) => _handleTapDown(details, maxSide),
-              child: AnimatedBuilder(
-                animation: Listenable.merge(listenables),
-                builder: (context, _) {
-                  final exitingStates = _exitingAnimations
-                      .map(
-                        (e) => ExitingArrowState(
-                          arrow: e.arrow,
-                          progress: Curves.easeInCubic.transform(
-                            e.controller.value,
-                          ),
+              child: SizedBox(
+                width: maxSide,
+                height: boardHeight,
+                child: Stack(
+                  children: [
+                    RepaintBoundary(
+                      child: CustomPaint(
+                        size: Size(maxSide, boardHeight),
+                        painter: BoardPainter(
+                          level: widget.level,
+                          hiddenArrowId: _shakingArrowId,
+                          highlightedArrowId: widget.highlightedArrowId,
+                          redArrowIds: widget.redArrowIds,
+                          showGridLines: widget.showGridLines,
+                          defaultArrowColor: defaultArrowColor,
+                          emptyDotColor: emptyDotColor,
                         ),
-                      )
-                      .toList();
-
-                  return SizedBox(
-                    width: maxSide,
-                    height: boardHeight,
-                    child: CustomPaint(
-                      painter: BoardPainter(
-                        level: widget.level,
-                        shakingArrowId: _shakingArrowId,
-                        shakeProgress: _shakeController?.value ?? 0.0,
-                        highlightedArrowId: widget.highlightedArrowId,
-                        redArrowIds: widget.redArrowIds,
-                        showGridLines: widget.showGridLines,
-                        exitingArrows: exitingStates,
-                        defaultArrowColor: defaultArrowColor,
-                        emptyDotColor: emptyDotColor,
                       ),
                     ),
-                  );
-                },
+                    if (listenables.isNotEmpty)
+                      AnimatedBuilder(
+                        animation: Listenable.merge(listenables),
+                        builder: (context, _) {
+                          const butterCurve = Cubic(0.28, 0.05, 0.22, 1.0);
+                          final exitingStates = _exitingAnimations
+                              .map(
+                                (e) => ExitingArrowState(
+                                  arrow: e.arrow,
+                                  progress: butterCurve.transform(
+                                    e.controller.value,
+                                  ),
+                                ),
+                              )
+                              .toList();
+
+                          Arrow? shakingArrow;
+                          if (_shakingArrowId != null) {
+                            for (final a in widget.level.arrows) {
+                              if (a.id == _shakingArrowId) {
+                                shakingArrow = a;
+                                break;
+                              }
+                            }
+                          }
+
+                          return CustomPaint(
+                            size: Size(maxSide, boardHeight),
+                            painter: _ActiveArrowsPainter(
+                              level: widget.level,
+                              shakingArrow: shakingArrow,
+                              shakeProgress: _shakeController?.value ?? 0.0,
+                              exitingArrows: exitingStates,
+                              defaultArrowColor: defaultArrowColor,
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -241,6 +274,7 @@ class _ActiveExitAnimation {
 class BoardPainter extends CustomPainter {
   const BoardPainter({
     required this.level,
+    this.hiddenArrowId,
     this.shakingArrowId,
     this.shakeProgress = 0.0,
     this.highlightedArrowId,
@@ -252,6 +286,7 @@ class BoardPainter extends CustomPainter {
   });
 
   final Level level;
+  final String? hiddenArrowId;
   final String? shakingArrowId;
   final double shakeProgress;
   final String? highlightedArrowId;
@@ -266,48 +301,76 @@ class BoardPainter extends CustomPainter {
     if (level.rows <= 0 || level.columns <= 0) return;
 
     final cellSize = size.width / level.columns;
-    final occupied = <GridCell>{
-      for (final arrow in level.arrows) ...arrow.cells,
-    };
 
-    // Optional faint grid lines when toggled on.
+    // Fast O(rows + cols) grid lines for full-grid boards.
     if (showGridLines) {
       final gridPaint = Paint()
         ..color = emptyDotColor.withValues(alpha: 0.55)
         ..strokeWidth = 0.8
         ..style = PaintingStyle.stroke;
-      for (var r = 0; r < level.rows; r++) {
-        for (var c = 0; c < level.columns; c++) {
-          if (level.isPlayable(GridCell(r, c))) {
-            canvas.drawRect(
-              Rect.fromLTWH(c * cellSize, r * cellSize, cellSize, cellSize),
-              gridPaint,
-            );
+      if (level.playableCells == null) {
+        final w = level.columns * cellSize;
+        final h = level.rows * cellSize;
+        for (var r = 0; r <= level.rows; r++) {
+          final y = r * cellSize;
+          canvas.drawLine(Offset(0, y), Offset(w, y), gridPaint);
+        }
+        for (var c = 0; c <= level.columns; c++) {
+          final x = c * cellSize;
+          canvas.drawLine(Offset(x, 0), Offset(x, h), gridPaint);
+        }
+      } else {
+        for (var r = 0; r < level.rows; r++) {
+          for (var c = 0; c < level.columns; c++) {
+            if (level.isPlayable(GridCell(r, c))) {
+              canvas.drawRect(
+                Rect.fromLTWH(c * cellSize, r * cellSize, cellSize, cellSize),
+                gridPaint,
+              );
+            }
           }
         }
       }
     }
 
-    // Draw empty cell dots on playable unoccupied cells.
-    final dotPaint = Paint()
-      ..color = emptyDotColor
-      ..style = PaintingStyle.fill;
-    final dotRadius = cellSize * 0.04;
+    // Draw empty cell dots only if there are unoccupied cells.
+    final totalPlayable =
+        level.playableCells?.length ?? (level.rows * level.columns);
+    var occupiedCount = 0;
+    for (final arrow in level.arrows) {
+      occupiedCount += arrow.cells.length;
+    }
+    if (occupiedCount < totalPlayable) {
+      final occupied = <GridCell>{
+        for (final arrow in level.arrows) ...arrow.cells,
+      };
+      final dotPaint = Paint()
+        ..color = emptyDotColor
+        ..style = PaintingStyle.fill;
+      final dotRadius = cellSize * 0.04;
 
-    for (var r = 0; r < level.rows; r++) {
-      for (var c = 0; c < level.columns; c++) {
-        final cell = GridCell(r, c);
-        if (level.isPlayable(cell) && !occupied.contains(cell)) {
-          final center = Offset((c + 0.5) * cellSize, (r + 0.5) * cellSize);
-          canvas.drawCircle(center, dotRadius, dotPaint);
+      for (var r = 0; r < level.rows; r++) {
+        for (var c = 0; c < level.columns; c++) {
+          final cell = GridCell(r, c);
+          if (level.isPlayable(cell) && !occupied.contains(cell)) {
+            final center = Offset((c + 0.5) * cellSize, (r + 0.5) * cellSize);
+            canvas.drawCircle(center, dotRadius, dotPaint);
+          }
         }
       }
     }
 
     final strokeWidth = cellSize * AppConstants.lineWidthRatio;
+    final strokePaint = Paint()
+      ..strokeWidth = strokeWidth
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final headPaint = Paint()..style = PaintingStyle.fill;
 
-    // Draw active arrows on the board.
+    // Draw active arrows on the board, reusing Paint objects.
     for (final arrow in level.arrows) {
+      if (arrow.id == hiddenArrowId) continue;
       final isShaking = arrow.id == shakingArrowId;
       final isPersistentRed = redArrowIds.contains(arrow.id);
       final isHighlighted = arrow.id == highlightedArrowId;
@@ -320,47 +383,50 @@ class BoardPainter extends CustomPainter {
               ? const Color(0xFF2563EB)
               : baseColor;
 
-      var offset = Offset.zero;
       if (isShaking && shakeProgress > 0 && shakeProgress < 1) {
         final dx = math.sin(shakeProgress * 4 * math.pi) *
             (1.0 - shakeProgress) *
             cellSize *
             0.16;
-        offset = Offset(dx, 0);
+        canvas.save();
+        canvas.translate(dx, 0);
+        _drawStaticArrowFast(
+            canvas, arrow, cellSize, strokeWidth, color, strokePaint, headPaint);
+        canvas.restore();
+      } else {
+        _drawStaticArrowFast(
+            canvas, arrow, cellSize, strokeWidth, color, strokePaint, headPaint);
       }
+    }
 
+    // Draw arrows currently sliding out along their own path (for standalone usage).
+    if (exitingArrows.isNotEmpty) {
       canvas.save();
-      if (offset != Offset.zero) {
-        canvas.translate(offset.dx, offset.dy);
+      canvas.clipRect(Offset.zero & size);
+      for (final exiting in exitingArrows) {
+        _drawExitingArrow(canvas, exiting, cellSize, strokeWidth);
       }
-      _drawStaticArrow(canvas, arrow, cellSize, strokeWidth, color);
       canvas.restore();
     }
-
-    // Draw arrows currently sliding out along their own path.
-    canvas.save();
-    canvas.clipRect(Offset.zero & size);
-    for (final exiting in exitingArrows) {
-      _drawExitingArrow(canvas, exiting, cellSize, strokeWidth);
-    }
-    canvas.restore();
   }
 
-  void _drawStaticArrow(
+  void _drawStaticArrowFast(
     Canvas canvas,
     Arrow arrow,
     double cellSize,
     double strokeWidth,
     Color color,
+    Paint strokePaint,
+    Paint headPaint,
   ) {
     final headCenter = _cellCenter(arrow.head, cellSize);
     final dirOffset = Offset(
       arrow.direction.dCol.toDouble(),
       arrow.direction.dRow.toDouble(),
     );
-
-    final baseCenter = headCenter + dirOffset * (cellSize * 0.10);
-
+    final baseCenter = arrow.cells.length == 1
+        ? headCenter + dirOffset * (cellSize * 0.16)
+        : headCenter + dirOffset * (cellSize * 0.10);
     final bodyPath = _buildBodyPath(arrow, cellSize, baseCenter, dirOffset);
     if (arrow.id == highlightedArrowId) {
       final glowPaint = Paint()
@@ -371,8 +437,10 @@ class BoardPainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round;
       canvas.drawPath(bodyPath, glowPaint);
     }
-    _strokePath(canvas, bodyPath, strokeWidth, color);
-    _drawArrowHead(canvas, baseCenter, dirOffset, cellSize, color);
+    strokePaint.color = color;
+    canvas.drawPath(bodyPath, strokePaint);
+    headPaint.color = color;
+    _drawArrowHeadWithPaint(canvas, baseCenter, dirOffset, cellSize, headPaint);
   }
 
   void _drawExitingArrow(
@@ -382,13 +450,18 @@ class BoardPainter extends CustomPainter {
     double strokeWidth,
   ) {
     final arrow = exiting.arrow;
-    final color = arrow.isBonus ? Color(arrow.colorValue) : defaultArrowColor;
+    final fade = 1.0 - ((exiting.progress - 0.72) / 0.28).clamp(0.0, 1.0);
+    final baseColor =
+        arrow.isBonus ? Color(arrow.colorValue) : defaultArrowColor;
+    final color = baseColor.withValues(alpha: baseColor.a * fade);
     final dirOffset = Offset(
       arrow.direction.dCol.toDouble(),
       arrow.direction.dRow.toDouble(),
     );
     final headCenter = _cellCenter(arrow.head, cellSize);
-    final baseCenter = headCenter + dirOffset * (cellSize * 0.10);
+    final baseCenter = arrow.cells.length == 1
+        ? headCenter + dirOffset * (cellSize * 0.16)
+        : headCenter + dirOffset * (cellSize * 0.10);
 
     final bodyPath = _buildBodyPath(arrow, cellSize, baseCenter, dirOffset);
     final bodyMetrics = bodyPath.computeMetrics().toList();
@@ -440,7 +513,7 @@ class BoardPainter extends CustomPainter {
   ) {
     final path = Path();
     if (arrow.cells.length == 1) {
-      final tailPoint = baseCenter - dirOffset * (cellSize * 0.14);
+      final tailPoint = baseCenter - dirOffset * (cellSize * 0.52);
       path.moveTo(tailPoint.dx, tailPoint.dy);
       path.lineTo(baseCenter.dx, baseCenter.dy);
       return path;
@@ -517,6 +590,19 @@ class BoardPainter extends CustomPainter {
     double cellSize,
     Color color,
   ) {
+    final headPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    _drawArrowHeadWithPaint(canvas, baseCenter, dirOffset, cellSize, headPaint);
+  }
+
+  void _drawArrowHeadWithPaint(
+    Canvas canvas,
+    Offset baseCenter,
+    Offset dirOffset,
+    double cellSize,
+    Paint headPaint,
+  ) {
     final headLength = cellSize * 0.34;
     final headHalfWidth = cellSize * 0.20;
     final tip = baseCenter + dirOffset * headLength;
@@ -534,9 +620,6 @@ class BoardPainter extends CustomPainter {
       )
       ..close();
 
-    final headPaint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
     canvas.drawPath(headPath, headPaint);
   }
 
@@ -547,6 +630,7 @@ class BoardPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant BoardPainter oldDelegate) {
     return oldDelegate.level != level ||
+        oldDelegate.hiddenArrowId != hiddenArrowId ||
         oldDelegate.shakingArrowId != shakingArrowId ||
         oldDelegate.shakeProgress != shakeProgress ||
         oldDelegate.highlightedArrowId != highlightedArrowId ||
@@ -558,4 +642,75 @@ class BoardPainter extends CustomPainter {
         oldDelegate.exitingArrows.length != exitingArrows.length ||
         exitingArrows.isNotEmpty;
   }
+}
+
+/// Lightweight overlay painter that animates only the 1-3 currently exiting
+/// or shaking arrows at 60/120 FPS without repainting the static board.
+class _ActiveArrowsPainter extends CustomPainter {
+  const _ActiveArrowsPainter({
+    required this.level,
+    this.shakingArrow,
+    this.shakeProgress = 0.0,
+    this.exitingArrows = const [],
+    this.defaultArrowColor = AppColors.arrowLine,
+  });
+
+  final Level level;
+  final Arrow? shakingArrow;
+  final double shakeProgress;
+  final List<ExitingArrowState> exitingArrows;
+  final Color defaultArrowColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (level.rows <= 0 || level.columns <= 0) return;
+    final cellSize = size.width / level.columns;
+    final strokeWidth = cellSize * AppConstants.lineWidthRatio;
+    final delegate = BoardPainter(
+      level: level,
+      defaultArrowColor: defaultArrowColor,
+    );
+
+    if (shakingArrow != null) {
+      final dx = (shakeProgress > 0 && shakeProgress < 1)
+          ? math.sin(shakeProgress * 4 * math.pi) *
+              (1.0 - shakeProgress) *
+              cellSize *
+              0.16
+          : 0.0;
+      canvas.save();
+      if (dx != 0.0) canvas.translate(dx, 0);
+      final strokePaint = Paint()
+        ..color = AppColors.wrongTap
+        ..strokeWidth = strokeWidth
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      final headPaint = Paint()
+        ..color = AppColors.wrongTap
+        ..style = PaintingStyle.fill;
+      delegate._drawStaticArrowFast(
+        canvas,
+        shakingArrow!,
+        cellSize,
+        strokeWidth,
+        AppColors.wrongTap,
+        strokePaint,
+        headPaint,
+      );
+      canvas.restore();
+    }
+
+    if (exitingArrows.isNotEmpty) {
+      canvas.save();
+      canvas.clipRect(Offset.zero & size);
+      for (final exiting in exitingArrows) {
+        delegate._drawExitingArrow(canvas, exiting, cellSize, strokeWidth);
+      }
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ActiveArrowsPainter oldDelegate) => true;
 }

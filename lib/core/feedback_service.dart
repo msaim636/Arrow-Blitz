@@ -9,11 +9,21 @@ import '../logic/game_providers.dart';
 class FeedbackService {
   FeedbackService(this._ref);
 
-  final Ref _ref;
-  AudioPlayer? _player;
+  static const int _poolSize = 3;
 
-  AudioPlayer _getPlayer() {
-    return _player ??= AudioPlayer();
+  final Ref _ref;
+  final List<AudioPlayer> _players = [];
+  int _nextPlayerIndex = 0;
+
+  AudioPlayer _nextPlayer() {
+    if (_players.length < _poolSize) {
+      final player = AudioPlayer()..setPlayerMode(PlayerMode.lowLatency);
+      _players.add(player);
+      return player;
+    }
+    final player = _players[_nextPlayerIndex];
+    _nextPlayerIndex = (_nextPlayerIndex + 1) % _poolSize;
+    return player;
   }
 
   Future<void> onValidTap() async {
@@ -48,7 +58,7 @@ class FeedbackService {
 
   Future<void> _playAsset(String assetPath) async {
     try {
-      final player = _getPlayer();
+      final player = _nextPlayer();
       await player.stop();
       await player.play(AssetSource(assetPath));
     } catch (_) {
@@ -57,7 +67,10 @@ class FeedbackService {
   }
 
   void dispose() {
-    _player?.dispose();
+    for (final player in _players) {
+      player.dispose();
+    }
+    _players.clear();
   }
 }
 

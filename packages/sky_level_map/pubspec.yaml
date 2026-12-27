@@ -1,0 +1,22 @@
+name: sky_level_map
+description: A responsive level map with a hand-drawn route, gold and ice level pieces and host-owned progress.
+version: 1.0.0
+publish_to: none
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+  flutter: '>=3.19.0'
+dependencies:
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  assets:
+    - assets/sky.png
+    - assets/Nunito-OFL.txt
+  fonts:
+    - family: SkyNunito
+      fonts:
+        - asset: assets/Nunito-Bold.ttf
+          weight: 700

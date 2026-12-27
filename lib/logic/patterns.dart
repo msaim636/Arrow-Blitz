@@ -338,9 +338,6 @@ PatternSpec patternForLevel(int levelNumber) {
 /// alternate across shapes, nature, travel, food, buildings, sports, and tech.
 PatternSpec mixedPatternForLevel(int levelNumber) {
   final safeLevel = levelNumber.clamp(1, kLevelPatterns.length);
-  if (safeLevel == 1) return kLevelPatterns[0]; // Favorite (Heart) first
-  if (safeLevel == 2) return kLevelPatterns[1]; // Star second
-
   return _mixedPatterns[safeLevel - 1];
 }
 
@@ -411,150 +408,37 @@ List<PatternSpec> _buildMixedPatterns() {
     ...interleave(superHard, 7),
   ];
 
-  // Cartoon characters & original drawings cycled across levels 5..250.
-  const customShapes = <CustomMaskShape>[
-    CustomMaskShape.catFace,
-    CustomMaskShape.butterfly,
-    CustomMaskShape.rocket,
-    CustomMaskShape.bearFace,
-    CustomMaskShape.tree,
-    CustomMaskShape.owl,
-    CustomMaskShape.crown,
-    CustomMaskShape.penguin,
-    CustomMaskShape.castle,
-    CustomMaskShape.bunnyFace,
-    CustomMaskShape.sailboat,
-    CustomMaskShape.octopus,
-    CustomMaskShape.mushroom,
-    CustomMaskShape.ghost,
-    CustomMaskShape.dino,
-    CustomMaskShape.fox,
-    CustomMaskShape.whale,
-    CustomMaskShape.alien,
-    CustomMaskShape.duck,
-    CustomMaskShape.elephant,
-    CustomMaskShape.heart,
-    CustomMaskShape.star,
-    CustomMaskShape.fish,
-    CustomMaskShape.apple,
-    CustomMaskShape.bird,
-    CustomMaskShape.cactus,
-    CustomMaskShape.guitar,
-    CustomMaskShape.robot,
-    CustomMaskShape.umbrella,
-  ];
-
-  // Apply progressive grid sizes for Levels 1..199 (3x3 up to 30x30),
-  // and full-screen portrait rectangular grids for Levels 200..250.
+  // All 250 levels are full-grid, untitled, and progressively scaled:
+  // Levels 1..50 use normal full-screen portrait grids (14..20 cols),
+  // Levels 51..250 scale up continuously (21..44 cols) for zoom-and-solve play.
   return [
     for (var i = 0; i < raw.length; i++)
       PatternSpec(
         level: raw[i].level,
-        name: (i + 1) >= 200
-            ? 'Full Grid'
-            : (i + 1) >= 5
-                ? _shapeDisplayName(customShapes[i % customShapes.length])
-                : raw[i].name,
-        icon: raw[i].icon,
+        name: '',
+        icon: Icons.grid_on_rounded,
         columns: _progressiveColumns(i + 1),
-        rows: (i + 1) >= 200 ? _fullScreenRows(i + 1) : null,
+        rows: _fullScreenRows(i + 1),
         difficulty: _progressiveDifficulty(i + 1),
-        customShape: ((i + 1) <= 4 || (i + 1) >= 200)
-            ? CustomMaskShape.none
-            : customShapes[i % customShapes.length],
+        customShape: CustomMaskShape.none,
       ),
   ];
 }
 
 String _progressiveDifficulty(int levelNum) {
-  if (levelNum <= 15) return 'Easy';
-  if (levelNum <= 49) return 'Medium';
-  if (levelNum <= 120) return 'Hard';
-  if (levelNum < 200) return 'Expert';
-  return 'Master';
-}
-
-String _shapeDisplayName(CustomMaskShape shape) {
-  switch (shape) {
-    case CustomMaskShape.none:
-      return 'Classic';
-    case CustomMaskShape.crown:
-      return 'Crown';
-    case CustomMaskShape.butterfly:
-      return 'Butterfly';
-    case CustomMaskShape.fish:
-      return 'Fish';
-    case CustomMaskShape.apple:
-      return 'Apple';
-    case CustomMaskShape.tree:
-      return 'Pine Tree';
-    case CustomMaskShape.robot:
-      return 'Robot';
-    case CustomMaskShape.elephant:
-      return 'Elephant';
-    case CustomMaskShape.bird:
-      return 'Bird';
-    case CustomMaskShape.atSign:
-      return '@ Sign';
-    case CustomMaskShape.abcLetters:
-      return 'ABC';
-    case CustomMaskShape.whale:
-      return 'Whale';
-    case CustomMaskShape.cactus:
-      return 'Cactus';
-    case CustomMaskShape.guitar:
-      return 'Guitar';
-    case CustomMaskShape.catFace:
-      return 'Cat';
-    case CustomMaskShape.bearFace:
-      return 'Bear';
-    case CustomMaskShape.bunnyFace:
-      return 'Bunny';
-    case CustomMaskShape.owl:
-      return 'Owl';
-    case CustomMaskShape.penguin:
-      return 'Penguin';
-    case CustomMaskShape.octopus:
-      return 'Octopus';
-    case CustomMaskShape.ghost:
-      return 'Ghost';
-    case CustomMaskShape.alien:
-      return 'Alien';
-    case CustomMaskShape.duck:
-      return 'Duck';
-    case CustomMaskShape.fox:
-      return 'Fox';
-    case CustomMaskShape.dino:
-      return 'Dino';
-    case CustomMaskShape.castle:
-      return 'Castle';
-    case CustomMaskShape.sailboat:
-      return 'Sailboat';
-    case CustomMaskShape.mushroom:
-      return 'Mushroom';
-    case CustomMaskShape.rocket:
-      return 'Rocket';
-    case CustomMaskShape.heart:
-      return 'Heart';
-    case CustomMaskShape.star:
-      return 'Star';
-    case CustomMaskShape.umbrella:
-      return 'Umbrella';
-  }
+  if (levelNum <= 25) return 'Hard';
+  if (levelNum <= 75) return 'Expert';
+  if (levelNum <= 150) return 'Master';
+  return 'Extreme';
 }
 
 int _progressiveColumns(int levelNum) {
-  if (levelNum == 1) return 3;
-  if (levelNum == 2) return 4;
-  if (levelNum == 3) return 5;
-  if (levelNum == 4) return 6;
-  if (levelNum <= 10) return 7 + (levelNum - 5); // 7..12
-  if (levelNum <= 25) return 14 + ((levelNum - 11) ~/ 4); // 14..17
-  if (levelNum <= 49) return 18 + ((levelNum - 26) ~/ 4); // 18..23
-  if (levelNum <= 120) return 26;
-  if (levelNum < 200) return 30;
-  // Levels 200..250: full-screen portrait grids (22..26 columns x 34..40 rows).
-  return 22 + ((levelNum - 200) ~/ 12);
+  if (levelNum <= 10) return 14;
+  if (levelNum <= 25) return 16;
+  if (levelNum <= 40) return 18;
+  if (levelNum <= 50) return 20;
+  // Levels 51..250: continuously expand from 21 up to 44 columns.
+  return 21 + ((levelNum - 51) * 23 ~/ 199);
 }
 
 int _fullScreenRows(int levelNum) {

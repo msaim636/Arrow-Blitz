@@ -9,6 +9,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
+      pageTransitionsTheme: _smoothTransitions,
       scaffoldBackgroundColor: AppColors.background,
       fontFamily: 'Nunito',
       colorScheme: const ColorScheme.light(
@@ -37,6 +38,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
+      pageTransitionsTheme: _smoothTransitions,
       scaffoldBackgroundColor: AppColors.darkBackground,
       fontFamily: 'Nunito',
       colorScheme: const ColorScheme.dark(
@@ -57,6 +59,45 @@ class AppTheme {
         bodyMedium: TextStyle(
           color: AppColors.darkArrowLine,
         ),
+      ),
+    );
+  }
+
+  static const PageTransitionsTheme _smoothTransitions = PageTransitionsTheme(
+    builders: {
+      TargetPlatform.android: _ButterPageTransitionsBuilder(),
+      TargetPlatform.iOS: _ButterPageTransitionsBuilder(),
+      TargetPlatform.windows: _ButterPageTransitionsBuilder(),
+      TargetPlatform.macOS: _ButterPageTransitionsBuilder(),
+      TargetPlatform.linux: _ButterPageTransitionsBuilder(),
+    },
+  );
+}
+
+class _ButterPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _ButterPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.03),
+          end: Offset.zero,
+        ).animate(curved),
+        child: child,
       ),
     );
   }

@@ -20,6 +20,9 @@ class AppColors {
     Color(0xFFFF8A00),
     Color(0xFF8B5CF6),
     Color(0xFF10B981),
+    Color(0xFF06B6D4),
+    Color(0xFFEC4899),
+    Color(0xFFFACC15),
   ];
 
   // Raw ARGB integer values for pure-Dart model/logic layers.
@@ -28,6 +31,9 @@ class AppColors {
     0xFFFF8A00,
     0xFF8B5CF6,
     0xFF10B981,
+    0xFF06B6D4,
+    0xFFEC4899,
+    0xFFFACC15,
   ];
 }
 

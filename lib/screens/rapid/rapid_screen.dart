@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,8 +12,9 @@ import '../../widgets/board_painter.dart';
 import '../../widgets/timer_bar.dart';
 import '../result/result_screen.dart';
 
-/// Rapid gameplay screen: countdown timer, board count, pause, and floating
-/// +10 / -5 feedback from tap location.
+/// Rapid gameplay screen matching the sky-theme [ArrowBlitzGame] board UI:
+/// sky backdrop, 3D glossy HUD & board card, countdown timer, board count,
+/// pause, and floating +10 / -5 feedback from tap location.
 class RapidScreen extends ConsumerStatefulWidget {
   const RapidScreen({super.key});
 
@@ -99,6 +101,8 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
   @override
   Widget build(BuildContext context) {
     final gameState = ref.watch(rapidProvider);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final boardColor = isDark ? AppColors.darkSurface : Colors.white;
 
     ref.listen<GameState>(rapidProvider, (prev, next) {
       if (prev != null && next.boardCount > prev.boardCount) {
@@ -116,20 +120,63 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
         }
       },
       child: Scaffold(
-        body: SafeArea(
-          child: Stack(
-            key: _stackKey,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 10,
-                ),
+        body: Stack(
+          key: _stackKey,
+          fit: StackFit.expand,
+          children: [
+            // Cached sky backdrop matching ArrowBlitzGame
+            RepaintBoundary(
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  final w = c.maxWidth;
+                  final h = c.maxHeight;
+                  final sceneWidth = math.min(w, h * 0.75);
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Color(0xff32adfa),
+                              Color(0xff96eaff),
+                              Color(0xffeffaff),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        top: 0,
+                        left: (w - sceneWidth) * 0.5,
+                        width: sceneWidth,
+                        height: h * 1.60,
+                        child: const Image(
+                          image: AssetImage(
+                            'assets/meadow.png',
+                            package: 'arrowblitz_ui',
+                          ),
+                          excludeFromSemantics: true,
+                          fit: BoxFit.fill,
+                          filterQuality: FilterQuality.high,
+                        ),
+                      ),
+                      if (isDark) const ColoredBox(color: Color(0xb4082050)),
+                    ],
+                  );
+                },
+              ),
+            ),
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 14),
                 child: Column(
                   children: [
+                    // Glossy 3D top HUD bar
                     Row(
                       children: [
-                        _CircleControlButton(
+                        _SkyRoundButton(
                           icon: Icons.arrow_back_ios_new_rounded,
                           tooltip: 'Back',
                           onTap: () {
@@ -138,12 +185,23 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
                           },
                         ),
                         const Spacer(),
-                        TimerBar(
-                          timeSeconds: gameState.timeSeconds,
-                          boardCount: gameState.boardCount,
+                        _SkySurface(
+                          radius: 22,
+                          lift: 3,
+                          border: 1.8,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 6,
+                            ),
+                            child: TimerBar(
+                              timeSeconds: gameState.timeSeconds,
+                              boardCount: gameState.boardCount,
+                            ),
+                          ),
                         ),
                         const Spacer(),
-                        _CircleControlButton(
+                        _SkyRoundButton(
                           icon: gameState.isPaused
                               ? Icons.play_arrow_rounded
                               : Icons.pause_rounded,
@@ -153,100 +211,121 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
                         ),
                       ],
                     ),
+                    const SizedBox(height: 12),
+                    // 3D glossy board card matching ArrowBlitzGame
                     Expanded(
-                      child: Center(
-                        child: gameState.isPaused
-                            ? Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    'Paused',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .headlineMedium,
-                                  ),
-                                  const SizedBox(height: 16),
-                                  FilledButton(
-                                    onPressed: () => ref
-                                        .read(rapidProvider.notifier)
-                                        .togglePause(),
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: AppColors.arrowLine,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 32,
-                                        vertical: 14,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(24),
-                                      ),
+                      child: _SkySurface(
+                        radius: 23,
+                        lift: 4,
+                        border: 2.4,
+                        surfaceColor: boardColor,
+                        isDark: isDark,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(20),
+                          child: Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: Center(
+                              child: gameState.isPaused
+                                  ? Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          'Paused',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .headlineMedium,
+                                        ),
+                                        const SizedBox(height: 16),
+                                        FilledButton(
+                                          onPressed: () => ref
+                                              .read(rapidProvider.notifier)
+                                              .togglePause(),
+                                          style: FilledButton.styleFrom(
+                                            backgroundColor:
+                                                const Color(0xff0879e8),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 32,
+                                              vertical: 14,
+                                            ),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(24),
+                                            ),
+                                          ),
+                                          child: const Text('Resume'),
+                                        ),
+                                      ],
+                                    )
+                                  : BoardView(
+                                      level: gameState.level,
+                                      redArrowIds: gameState.redArrowIds,
+                                      onArrowExit: (arrow, tapPos) {
+                                        ref
+                                            .read(feedbackProvider)
+                                            .onValidTap();
+                                        if (arrow.isBonus) {
+                                          _spawnDelta(
+                                            '+10',
+                                            const Color(0xFF10B981),
+                                            tapPos,
+                                          );
+                                        }
+                                        ref
+                                            .read(rapidProvider.notifier)
+                                            .handleArrowExit(arrow);
+                                      },
+                                      onArrowBlocked: (arrow, tapPos) {
+                                        ref
+                                            .read(feedbackProvider)
+                                            .onBlockedTap();
+                                        _spawnDelta(
+                                          '-5',
+                                          AppColors.wrongTap,
+                                          tapPos,
+                                        );
+                                        ref
+                                            .read(rapidProvider.notifier)
+                                            .handleWrongTap(arrow);
+                                      },
                                     ),
-                                    child: const Text('Resume'),
-                                  ),
-                                ],
-                              )
-                            : BoardView(
-                                level: gameState.level,
-                                redArrowIds: gameState.redArrowIds,
-                                onArrowExit: (arrow, tapPos) {
-                                  ref.read(feedbackProvider).onValidTap();
-                                  if (arrow.isBonus) {
-                                    _spawnDelta(
-                                      '+10',
-                                      const Color(0xFF10B981),
-                                      tapPos,
-                                    );
-                                  }
-                                  ref
-                                      .read(rapidProvider.notifier)
-                                      .handleArrowExit(arrow);
-                                },
-                                onArrowBlocked: (arrow, tapPos) {
-                                  ref.read(feedbackProvider).onBlockedTap();
-                                  _spawnDelta(
-                                    '-5',
-                                    AppColors.wrongTap,
-                                    tapPos,
-                                  );
-                                  ref
-                                      .read(rapidProvider.notifier)
-                                      .handleWrongTap(arrow);
-                                },
-                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              for (final delta in _deltas)
-                AnimatedBuilder(
-                  animation: delta.controller,
-                  builder: (context, _) {
-                    final t = Curves.easeOut.transform(delta.controller.value);
-                    return Positioned(
-                      left: delta.origin.dx - 24,
-                      top: delta.origin.dy - 24 - (t * 48),
-                      child: IgnorePointer(
-                        child: Opacity(
-                          opacity: (1.0 - t).clamp(0.0, 1.0),
-                          child: SizedBox(
-                            width: 48,
-                            child: Text(
-                              delta.text,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: delta.color,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                              ),
+            ),
+            for (final delta in _deltas)
+              AnimatedBuilder(
+                animation: delta.controller,
+                builder: (context, _) {
+                  final t = Curves.easeOut.transform(delta.controller.value);
+                  return Positioned(
+                    left: delta.origin.dx - 24,
+                    top: delta.origin.dy - 24 - (t * 48),
+                    child: IgnorePointer(
+                      child: Opacity(
+                        opacity: (1.0 - t).clamp(0.0, 1.0),
+                        child: SizedBox(
+                          width: 48,
+                          child: Text(
+                            delta.text,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: delta.color,
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
                       ),
-                    );
-                  },
-                ),
-            ],
-          ),
+                    ),
+                  );
+                },
+              ),
+          ],
         ),
       ),
     );
@@ -267,8 +346,62 @@ class _FloatingDelta {
   final AnimationController controller;
 }
 
-class _CircleControlButton extends StatelessWidget {
-  const _CircleControlButton({
+class _SkySurface extends StatelessWidget {
+  const _SkySurface({
+    required this.child,
+    this.radius = 24,
+    this.lift = 4,
+    this.border = 1.8,
+    this.surfaceColor,
+    this.isDark = false,
+  });
+
+  final Widget child;
+  final double radius;
+  final double lift;
+  final double border;
+  final Color? surfaceColor;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = isDark ? const Color(0xff235288) : const Color(0xffffffff);
+    final base = isDark ? const Color(0xff193963) : const Color(0xffecf8ff);
+    final under = isDark ? const Color(0xff102651) : const Color(0xffa0d9fc);
+    final edge = isDark ? const Color(0xff6398ce) : const Color(0xfffdffff);
+    final shape = BorderRadius.circular(radius);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: under,
+        borderRadius: shape,
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0x380660b0),
+            blurRadius: lift * 2.5 + 2,
+            offset: Offset(0, lift * 1.53 + 2),
+          ),
+          BoxShadow(color: under, offset: Offset(0, lift)),
+        ],
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: shape,
+          border: border > 0 ? Border.all(color: edge, width: border) : null,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [surfaceColor ?? top, surfaceColor ?? base],
+          ),
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _SkyRoundButton extends StatelessWidget {
+  const _SkyRoundButton({
     required this.icon,
     required this.tooltip,
     required this.onTap,
@@ -280,22 +413,23 @@ class _CircleControlButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final surfaceColor = Theme.of(context).colorScheme.surface;
-    final onSurfaceColor = Theme.of(context).colorScheme.onSurface;
-
     return Tooltip(
       message: tooltip,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(22),
-        child: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: surfaceColor,
-            shape: BoxShape.circle,
+        child: SizedBox.square(
+          dimension: 42,
+          child: _SkySurface(
+            radius: 21,
+            lift: 3,
+            border: 1.6,
+            child: Icon(
+              icon,
+              size: 20,
+              color: const Color(0xff0962c9),
+            ),
           ),
-          child: Icon(icon, size: 20, color: onSurfaceColor),
         ),
       ),
     );

@@ -1,0 +1,24 @@
+name: shape_playground
+description: Standalone inspector for all 250 ArrowBlitz Levels boards.
+publish_to: none
+version: 1.0.0
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  arrowblitz_shapes:
+    path: ../
+  arrowblitz_ui:
+    path: ../../arrowblitz_ui
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/Roboto-Regular.ttf
+        - asset: assets/Roboto-Bold.ttf
+          weight: 700

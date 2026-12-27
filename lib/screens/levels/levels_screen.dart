@@ -1,23 +1,22 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:arrowblitz_shapes/arrowblitz_shapes.dart';
+import 'package:arrowblitz_ui/arrowblitz_ui.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants.dart';
 import '../../core/feedback_service.dart';
 import '../../logic/game_providers.dart';
-import '../../logic/patterns.dart';
+import '../../logic/generator.dart';
 import '../../models/game_state.dart';
-import '../../widgets/board_painter.dart';
-import '../../widgets/hearts.dart';
 import '../home/home_screen.dart';
 import '../result/result_screen.dart';
 
-/// Levels gameplay screen matching the reference layout:
-/// - Top bar: back, "Level N", settings
-/// - Sub-bar pill: remaining arrow count, 3 hearts, difficulty
-/// - Center: zoomable BoardView
-/// - Bottom: Hint button with count badge + grid-lines (#) toggle
+/// Levels gameplay screen hosting [ArrowBlitzGame] with the precomputed
+/// 250-level [ShapeBoard] and [ShapeController].
 class LevelsScreen extends ConsumerStatefulWidget {
   const LevelsScreen({super.key});
 
@@ -26,23 +25,126 @@ class LevelsScreen extends ConsumerStatefulWidget {
 }
 
 class _LevelsScreenState extends ConsumerState<LevelsScreen> {
+  static ShapePack? _cachedPack;
+
+  ShapeController? _board;
+  int? _loadedLevelId;
+  Object? _loadError;
   bool _navigatedToResult = false;
+  bool _completedOnce = false;
   Timer? _transitionTimer;
 
   @override
+  void initState() {
+    super.initState();
+    SystemChrome.setEnabledSystemUIMode(
+      SystemUiMode.immersiveSticky,
+      overlays: [SystemUiOverlay.top],
+    );
+    final initialId =
+        ref.read(levelsProvider).levelNumber.clamp(1, LevelGenerator.totalLevels);
+    final pack = _cachedPack;
+    if (pack != null) {
+      _initBoardWithPack(pack, initialId);
+    } else {
+      _loadBoard(initialId);
+    }
+  }
+
+  @override
   void dispose() {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _transitionTimer?.cancel();
+    _board?.dispose();
     super.dispose();
   }
 
-  void _scheduleResultNavigation(GameState gameState) {
+  String _snapshotKey(int levelId) => 'levels/sky-shapes-1/$levelId';
+
+  void _initBoardWithPack(ShapePack pack, int safeId) {
+    final controller = ShapeController(pack.level(safeId));
+    final prefs = ref.read(sharedPreferencesProvider);
+    final raw = prefs.getString(_snapshotKey(safeId));
+    if (raw != null) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          controller.restore(decoded);
+        }
+      } catch (_) {
+        // Ignore malformed or mismatched snapshots and start fresh.
+      }
+    }
+    _board?.dispose();
+    _board = controller;
+    _loadedLevelId = safeId;
+    _completedOnce = false;
+    _navigatedToResult = false;
+  }
+
+  Future<void> _loadBoard(int levelId) async {
+    final safeId = levelId.clamp(1, LevelGenerator.totalLevels);
+    final cached = _cachedPack;
+    if (cached != null) {
+      setState(() {
+        _loadError = null;
+        _initBoardWithPack(cached, safeId);
+      });
+      return;
+    }
+    setState(() {
+      _loadError = null;
+    });
+    try {
+      final pack = await ShapePack.load();
+      _cachedPack = pack;
+      if (!mounted) return;
+      final currentId =
+          ref.read(levelsProvider).levelNumber.clamp(1, LevelGenerator.totalLevels);
+      if (currentId != safeId) return;
+
+      setState(() {
+        _initBoardWithPack(pack, safeId);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = e;
+      });
+    }
+  }
+
+  void _saveSnapshot(int levelId, ShapeController board) {
+    final prefs = ref.read(sharedPreferencesProvider);
+    unawaited(prefs.setString(_snapshotKey(levelId), jsonEncode(board.snapshot())));
+  }
+
+  void _clearSnapshot(int levelId) {
+    final prefs = ref.read(sharedPreferencesProvider);
+    unawaited(prefs.remove(_snapshotKey(levelId)));
+  }
+
+  void _handleCleared(int levelId) {
+    if (_completedOnce || !mounted) return;
+    _completedOnce = true;
+    _clearSnapshot(levelId);
+    ref.read(feedbackProvider).onBoardComplete();
+    ref.read(levelsProvider.notifier).completeShapeLevel(levelId);
+    _scheduleResultNavigation(isWin: true, levelNum: levelId);
+  }
+
+  void _scheduleResultNavigation({required bool isWin, required int levelNum}) {
     if (_navigatedToResult) return;
     _navigatedToResult = true;
 
     _transitionTimer = Timer(const Duration(milliseconds: 360), () {
       if (!mounted) return;
-      final isWin = gameState.isBoardComplete;
-      final levelNum = gameState.levelNumber;
+      if (!isWin) {
+        _clearSnapshot(levelNum);
+      }
+      final nextLevel = isWin
+          ? (levelNum < LevelGenerator.totalLevels ? levelNum + 1 : levelNum)
+          : levelNum;
 
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
@@ -51,9 +153,11 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
             mode: GameMode.levels,
             score: levelNum,
             bestScore: ref.read(progressProvider).unlockedLevel,
-            previewLevel: gameState.initialLevel,
             onPrimaryAction: (resultContext, resultRef) {
-              final nextLevel = isWin ? levelNum + 1 : levelNum;
+              if (isWin && levelNum >= LevelGenerator.totalLevels) {
+                Navigator.of(resultContext).popUntil((r) => r.isFirst);
+                return;
+              }
               resultRef.read(levelsProvider.notifier).startLevel(nextLevel);
               Navigator.of(resultContext).pushReplacement(
                 MaterialPageRoute<void>(
@@ -81,248 +185,90 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
   @override
   Widget build(BuildContext context) {
     final gameState = ref.watch(levelsProvider);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final board = _board;
 
-    ref.listen<GameState>(levelsProvider, (_, next) {
-      if (next.isBoardComplete) {
-        ref.read(feedbackProvider).onBoardComplete();
-        _scheduleResultNavigation(next);
-      } else if (next.isGameOver) {
-        _scheduleResultNavigation(next);
+    ref.listen<GameState>(levelsProvider, (prev, next) {
+      if (prev != null && prev.levelNumber != next.levelNumber) {
+        _loadBoard(next.levelNumber);
+      }
+      if (next.isGameOver) {
+        _scheduleResultNavigation(isWin: false, levelNum: next.levelNumber);
       }
     });
 
-    final surfaceColor = Theme.of(context).colorScheme.surface;
-    final onSurfaceColor = Theme.of(context).colorScheme.onSurface;
+    if (_loadError != null) {
+      return Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Unable to load level board.'),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: () => _loadBoard(gameState.levelNumber),
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (board == null || _loadedLevelId != gameState.levelNumber) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
 
     return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Column(
-            children: [
-              // Top bar: Back, Level N, Settings
-              Row(
-                children: [
-                  _CircleButton(
-                    icon: Icons.arrow_back_ios_new_rounded,
-                    tooltip: 'Back',
-                    surfaceColor: surfaceColor,
-                    iconColor: onSurfaceColor,
-                    onTap: () => Navigator.of(context).pop(),
-                  ),
-                  const Spacer(),
-                  Text(
-                    'Level ${gameState.levelNumber} · ${mixedPatternForLevel(gameState.levelNumber).name}',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const Spacer(),
-                  _CircleButton(
-                    icon: Icons.settings_outlined,
-                    tooltip: 'Settings',
-                    surfaceColor: surfaceColor,
-                    iconColor: onSurfaceColor,
-                    onTap: () => _showSettings(context),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              // Sub-bar pill: Remaining arrows, 3 hearts, Difficulty
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: surfaceColor,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.near_me_rounded,
-                      size: 16,
-                      color: onSurfaceColor,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${gameState.level.arrows.length}',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13,
-                        color: onSurfaceColor,
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    HeartsBar(lives: gameState.lives),
-                    const SizedBox(width: 16),
-                    Text(
-                      gameState.difficulty,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                        color: onSurfaceColor.withValues(alpha: 0.8),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: Center(
-                  child: gameState.isLoading
-                      ? const CircularProgressIndicator()
-                      : BoardView(
-                          level: gameState.level,
-                          highlightedArrowId: gameState.highlightedArrowId,
-                          redArrowIds: gameState.redArrowIds,
-                          showGridLines: gameState.showGridLines,
-                          onArrowExit: (arrow, _) {
-                            ref.read(feedbackProvider).onValidTap();
-                            ref
-                                .read(levelsProvider.notifier)
-                                .handleArrowExit(arrow);
-                          },
-                          onArrowBlocked: (arrow, _) {
-                            ref.read(feedbackProvider).onBlockedTap();
-                            ref
-                                .read(levelsProvider.notifier)
-                                .handleWrongTap(arrow);
-                          },
-                        ),
-                ),
-              ),
-              // Bottom controls: Hint with count badge + Grid-lines (#) toggle
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        InkWell(
-                          onTap: gameState.hintsRemaining > 0
-                              ? () =>
-                                  ref.read(levelsProvider.notifier).showHint()
-                              : null,
-                          borderRadius: BorderRadius.circular(28),
-                          child: Container(
-                            width: 56,
-                            height: 56,
-                            decoration: BoxDecoration(
-                              color: surfaceColor,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: gameState.hintsRemaining > 0
-                                    ? const Color(0xFF1D9BF0)
-                                    : AppColors.emptyDot,
-                                width: 2,
-                              ),
-                            ),
-                            child: Icon(
-                              Icons.lightbulb_outline_rounded,
-                              color: gameState.hintsRemaining > 0
-                                  ? onSurfaceColor
-                                  : onSurfaceColor.withValues(alpha: 0.35),
-                              size: 26,
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          top: -4,
-                          right: -4,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
-                            ),
-                            decoration: const BoxDecoration(
-                              color: Color(0xFF1D9BF0),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Text(
-                              '${gameState.hintsRemaining}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(width: 20),
-                    InkWell(
-                      onTap: () =>
-                          ref.read(levelsProvider.notifier).toggleGridLines(),
-                      borderRadius: BorderRadius.circular(28),
-                      child: Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: gameState.showGridLines
-                              ? const Color(0xFF1D9BF0).withValues(alpha: 0.15)
-                              : surfaceColor,
-                          shape: BoxShape.circle,
-                          border: gameState.showGridLines
-                              ? Border.all(
-                                  color: const Color(0xFF1D9BF0),
-                                  width: 2,
-                                )
-                              : null,
-                        ),
-                        child: Icon(
-                          Icons.tag_rounded,
-                          color: gameState.showGridLines
-                              ? const Color(0xFF1D9BF0)
-                              : onSurfaceColor,
-                          size: 24,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
+      body: ListenableBuilder(
+        listenable: board,
+        builder: (context, _) {
+          final canInteract = gameState.lives > 0 && !board.cleared;
+          final canHint =
+              gameState.hintsRemaining > 0 && canInteract && board.hint == null;
 
-class _CircleButton extends StatelessWidget {
-  const _CircleButton({
-    required this.icon,
-    required this.tooltip,
-    required this.surfaceColor,
-    required this.iconColor,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final Color surfaceColor;
-  final Color iconColor;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(22),
-        child: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: surfaceColor,
-            shape: BoxShape.circle,
-          ),
-          child: Icon(icon, size: 19, color: iconColor),
-        ),
+          return ArrowBlitzGame(
+            grid: ShapeBoard(
+              key: ObjectKey(board),
+              controller: board,
+              night: isDark,
+              enabled: canInteract,
+              onBlocked: (_) {
+                ref.read(feedbackProvider).onBlockedTap();
+                ref.read(levelsProvider.notifier).handleWrongTap();
+              },
+              onRemoved: (_) {
+                ref.read(feedbackProvider).onValidTap();
+                _saveSnapshot(gameState.levelNumber, board);
+              },
+              onCleared: () => _handleCleared(gameState.levelNumber),
+            ),
+            level: gameState.levelNumber,
+            arrows: board.remaining,
+            lives: gameState.lives,
+            maxLives: LevelsController.maxLives,
+            difficulty: gameState.difficulty,
+            hints: gameState.hintsRemaining,
+            onBack: () => Navigator.of(context).pop(),
+            onSettings: () => _showSettings(context),
+            onDifficulty: () =>
+                ref.read(levelsProvider.notifier).toggleGridLines(),
+            onHint: canHint
+                ? () {
+                    if (board.requestHint()) {
+                      ref.read(levelsProvider.notifier).consumeHint();
+                    }
+                  }
+                : null,
+            night: isDark,
+            boardColor: isDark ? AppColors.darkSurface : Colors.white,
+          );
+        },
       ),
     );
   }

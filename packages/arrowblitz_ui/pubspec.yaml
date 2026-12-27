@@ -1,0 +1,29 @@
+name: arrowblitz_ui
+description: Flutter screens for the ArrowBlitz sky theme, with a slot for the existing game board.
+publish_to: none
+version: 2.2.0
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: '>=3.24.0'
+dependencies:
+  flutter:
+    sdk: flutter
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/meadow.png
+    - assets/icons.png
+    - assets/clouds.png
+    - assets/tabs.png
+    - assets/results.png
+    - assets/tutorial.png
+    - assets/LilitaOne-LICENSE.txt
+    - assets/Nunito-OFL.txt
+  fonts:
+    - family: SkyTitle
+      fonts:
+        - asset: assets/LilitaOne-Regular.ttf
+    - family: SkyBody
+      fonts:
+        - asset: assets/Nunito-Bold.ttf
+          weight: 700

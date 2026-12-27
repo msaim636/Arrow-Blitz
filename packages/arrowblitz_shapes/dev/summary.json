@@ -1,0 +1,24 @@
+{
+  "verified": 250,
+  "distinctMasks": 250,
+  "openings1": 194,
+  "openings2": 56,
+  "minLayers": 37,
+  "peakLayers": 125,
+  "arrows": 36968,
+  "cells": 144211,
+  "minArrows": 71,
+  "maxArrows": 253,
+  "longest": 7,
+  "bent": 27788,
+  "percentBends": 75.17,
+  "doubles": 10343,
+  "lengths": {
+    "2": 7057,
+    "3": 6036,
+    "4": 10516,
+    "5": 10307,
+    "6": 2974,
+    "7": 78
+  }
+}

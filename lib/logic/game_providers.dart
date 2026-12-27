@@ -7,7 +7,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/arrow.dart';
 import '../models/game_state.dart';
 import 'generator.dart';
-import 'icon_mask_sampler.dart';
 import 'path_check.dart';
 import 'patterns.dart';
 
@@ -163,7 +162,6 @@ class LevelsController extends Notifier<GameState> {
   static const int maxLives = 3;
   static const int initialHints = 3;
 
-  int _requestToken = 0;
   Timer? _autoExitTimer;
 
   @override
@@ -193,40 +191,11 @@ class LevelsController extends Notifier<GameState> {
     );
   }
 
-  /// Starts [levelNumber], sampling its icon mask asynchronously.
+  /// Starts [levelNumber] with a full-grid puzzle.
   void startLevel(int levelNumber) {
     _autoExitTimer?.cancel();
     final safeLevel = levelNumber.clamp(1, LevelGenerator.totalLevels);
-    final spec = mixedPatternForLevel(safeLevel);
-    final token = ++_requestToken;
-
     state = _createSyncLevelState(safeLevel);
-
-    unawaited(_loadPatternLevel(safeLevel, spec, token));
-  }
-
-  Future<void> _loadPatternLevel(
-    int levelNumber,
-    PatternSpec spec,
-    int token,
-  ) async {
-    final mask = await IconMaskSampler.samplePattern(spec);
-    if (!ref.mounted || token != _requestToken) return;
-
-    final generated = LevelGenerator.generateForPattern(
-      levelNumber: levelNumber,
-      gridSize: mask.gridSize,
-      rows: mask.rows,
-      mask: mask.cells,
-    );
-
-    state = state.copyWith(
-      level: generated,
-      initialLevel: generated,
-      difficulty: spec.difficulty,
-      isLoading: false,
-      clearHighlight: true,
-    );
   }
 
   void handleArrowExit(Arrow arrow) {
@@ -321,6 +290,18 @@ class LevelsController extends Notifier<GameState> {
     }
   }
 
+  /// Consumes 1 hint after an external [ShapeBoard] hint was activated.
+  void consumeHint() {
+    if (state.hintsRemaining <= 0) return;
+    state = state.copyWith(hintsRemaining: state.hintsRemaining - 1);
+  }
+
+  /// Marks the active shape level as completed once and unlocks the next level.
+  void completeShapeLevel(int levelNumber) {
+    _autoExitTimer?.cancel();
+    ref.read(progressProvider.notifier).unlockNextLevel(levelNumber);
+  }
+
   void toggleGridLines() {
     state = state.copyWith(showGridLines: !state.showGridLines);
   }
@@ -335,13 +316,9 @@ class RapidController extends Notifier<GameState> {
   static const int wrongTapPenaltySeconds = 5;
   static const int bonusExitSeconds = 10;
 
-  static final List<PatternSpec> _rapidPatterns =
-      kLevelPatterns.where((p) => p.columns <= 20).toList();
-
   Timer? _timer;
   Timer? _autoExitTimer;
   int _boardSeed = 1;
-  int _requestToken = 0;
 
   @override
   GameState build() {
@@ -349,70 +326,51 @@ class RapidController extends Notifier<GameState> {
       _timer?.cancel();
       _autoExitTimer?.cancel();
     });
-    return _createInitialState(seed: 1);
+    return _createBoardState(seed: 1, boardCount: 0, timeSeconds: initialSeconds);
   }
 
-  GameState _createInitialState({required int seed}) {
-    final spec = _pickPattern(seed);
+  int _rapidColumnsForBoard(int boardCount) =>
+      math.min(44, 20 + boardCount * 4);
+
+  GameState _createBoardState({
+    required int seed,
+    required int boardCount,
+    required int timeSeconds,
+  }) {
+    final cols = _rapidColumnsForBoard(boardCount);
+    final rows = (cols * 1.5).round();
     final level = LevelGenerator.generate(
-      rows: spec.columns,
-      columns: spec.columns,
+      rows: rows,
+      columns: cols,
       seed: seed,
       minArrowLength: 2,
-      maxArrowLength: 12,
+      maxArrowLength: 14,
       includeBonusArrows: true,
+      complexityLevel: 60 + boardCount * 20,
     );
     return GameState(
       mode: GameMode.rapid,
       lives: 0,
-      timeSeconds: initialSeconds,
-      boardCount: 0,
+      timeSeconds: timeSeconds,
+      boardCount: boardCount,
       levelNumber: seed,
-      difficulty: spec.difficulty,
+      difficulty: boardCount >= 3 ? 'Extreme' : 'Hard',
       level: level,
       initialLevel: level,
     );
-  }
-
-  PatternSpec _pickPattern(int seed) {
-    final rng = math.Random(seed);
-    return _rapidPatterns[rng.nextInt(_rapidPatterns.length)];
   }
 
   void startRapid({int? seed, bool startTimer = true}) {
     _timer?.cancel();
     _autoExitTimer?.cancel();
     _boardSeed = seed ?? DateTime.now().millisecondsSinceEpoch;
-    final token = ++_requestToken;
-    state = _createInitialState(seed: _boardSeed);
+    state = _createBoardState(
+      seed: _boardSeed,
+      boardCount: 0,
+      timeSeconds: initialSeconds,
+    );
     if (startTimer) {
       _startTicker();
-      unawaited(_loadRapidPattern(_boardSeed, token));
-    }
-  }
-
-  Future<void> _loadRapidPattern(int seed, int token) async {
-    final spec = _pickPattern(seed);
-    final mask = await IconMaskSampler.samplePattern(spec);
-    if (!ref.mounted || token != _requestToken) return;
-
-    final cols = math.min(20, mask.gridSize);
-    final clippedMask = cols == mask.gridSize
-        ? mask.cells
-        : mask.cells.where((c) => c.row < cols && c.col < cols).toSet();
-
-    final level = LevelGenerator.generate(
-      rows: cols,
-      columns: cols,
-      seed: seed,
-      minArrowLength: 2,
-      maxArrowLength: 12,
-      includeBonusArrows: true,
-      playableCells: clippedMask.isEmpty ? null : clippedMask,
-    );
-
-    if (level.arrows.isNotEmpty) {
-      state = state.copyWith(level: level, initialLevel: level);
     }
   }
 
@@ -474,25 +432,12 @@ class RapidController extends Notifier<GameState> {
   void _advanceRapidBoard(int addedTime) {
     final nextBoardCount = state.boardCount + 1;
     _boardSeed += 1;
-    final spec = _pickPattern(_boardSeed);
-    final nextBoard = LevelGenerator.generate(
-      rows: spec.columns,
-      columns: spec.columns,
+    ref.read(progressProvider.notifier).updateRapidBestScore(nextBoardCount);
+    state = _createBoardState(
       seed: _boardSeed,
-      minArrowLength: 2,
-      maxArrowLength: 12,
-      includeBonusArrows: true,
-    );
-    state = state.copyWith(
-      timeSeconds: state.timeSeconds + addedTime,
       boardCount: nextBoardCount,
-      level: nextBoard,
-      initialLevel: nextBoard,
-      levelNumber: _boardSeed,
-      redArrowIds: const {},
+      timeSeconds: state.timeSeconds + addedTime,
     );
-    final token = ++_requestToken;
-    unawaited(_loadRapidPattern(_boardSeed, token));
   }
 
   void _scheduleAutoExit() {

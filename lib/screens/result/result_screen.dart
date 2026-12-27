@@ -1,9 +1,10 @@
 import 'dart:math' as math;
 
+import 'package:arrowblitz_ui/arrowblitz_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/constants.dart';
+import '../../logic/game_providers.dart';
 import '../../models/game_state.dart';
 import '../../models/level.dart';
 import '../../widgets/board_painter.dart';
@@ -34,97 +35,29 @@ class ResultScreen extends ConsumerWidget {
       return _buildLevelCompleteScreen(context, ref);
     }
 
-    final title = mode == GameMode.levels ? 'Out of Lives' : "Time's Up!";
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    void returnHome() =>
+        Navigator.of(context).popUntil((route) => route.isFirst);
+
+    if (mode == GameMode.rapid) {
+      return Scaffold(
+        body: ArrowBlitzTimesUp(
+          boardsCleared: score,
+          best: math.max(score, bestScore),
+          onRetry: () => onPrimaryAction(context, ref),
+          onHome: returnHome,
+          night: isDark,
+        ),
+      );
+    }
 
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 80,
-                  height: 80,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFFDECEC),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.refresh_rounded,
-                    size: 40,
-                    color: AppColors.wrongTap,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  mode == GameMode.levels
-                      ? 'Level $score'
-                      : 'Boards Cleared: $score',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                if (mode == GameMode.rapid) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    'Best: $bestScore',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                ],
-                const SizedBox(height: 36),
-                SizedBox(
-                  width: 220,
-                  child: FilledButton(
-                    onPressed: () => onPrimaryAction(context, ref),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Theme.of(context).colorScheme.primary,
-                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(28),
-                      ),
-                    ),
-                    child: const Text(
-                      'Retry',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: 220,
-                  child: TextButton(
-                    onPressed: () => Navigator.of(context).popUntil(
-                      (route) => route.isFirst,
-                    ),
-                    style: TextButton.styleFrom(
-                      foregroundColor: Theme.of(context).colorScheme.onSurface,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(28),
-                      ),
-                    ),
-                    child: const Text(
-                      'Home',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+      body: ArrowBlitzOutOfLives(
+        level: score,
+        maxLives: LevelsController.maxLives,
+        onRetry: () => onPrimaryAction(context, ref),
+        onHome: returnHome,
+        night: isDark,
       ),
     );
   }
