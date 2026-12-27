@@ -43,6 +43,8 @@ dependencies:
     path: packages/arrowblitz_ui
   arrowblitz_shapes:
     path: packages/arrowblitz_shapes
+  arrowblitz_rapid:
+    path: packages/arrowblitz_rapid
 
 dev_dependencies:
   flutter_test:

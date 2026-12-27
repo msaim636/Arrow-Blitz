@@ -1,0 +1,29 @@
+{
+  "verified": 250,
+  "uniqueMasks": 250,
+  "counts": {
+    "Animal": 85,
+    "Object": 110,
+    "Pattern": 55
+  },
+  "arrows": 4000,
+  "cells": 14351,
+  "minCells": 51,
+  "maxCells": 62,
+  "starts": {
+    "4": 4,
+    "5": 95,
+    "6": 151
+  },
+  "depths": {
+    "4": 14,
+    "5": 231,
+    "6": 5
+  },
+  "bent": 2723,
+  "maxLength": 5,
+  "maxRun": 3,
+  "reachableStates": 245406,
+  "maximumArrowsWithOneChoice": 9,
+  "deadEnds": 0
+}

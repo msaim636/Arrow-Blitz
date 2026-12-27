@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:arrowblitz_shapes/arrowblitz_shapes.dart';
+import 'package:arrowblitz_rapid/arrowblitz_rapid.dart' as rapid_pack;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -319,8 +319,8 @@ class RapidController extends Notifier<GameState> {
   static const int wrongTapPenaltySeconds = 5;
   static const int bonusExitSeconds = 20;
 
-  static ShapePack? _cachedPack;
-  static void setCachedPack(ShapePack pack) => _cachedPack = pack;
+  static rapid_pack.RapidPack? _cachedPack;
+  static void setCachedPack(rapid_pack.RapidPack pack) => _cachedPack = pack;
 
   Timer? _timer;
   Timer? _autoExitTimer;
@@ -351,7 +351,7 @@ class RapidController extends Notifier<GameState> {
     return _shuffledIds[_shuffleIndex % _shuffledIds.length];
   }
 
-  Level _levelFromShape(ShapeLevel shape, int seed) {
+  Level _levelFromRapidShape(rapid_pack.RapidLevel shape, int seed) {
     final rng = math.Random(seed ^ 0x5A5A);
     final total = shape.paths.length;
     final bonusCount = math.max(1, (total * 0.15).round());
@@ -378,7 +378,7 @@ class RapidController extends Notifier<GameState> {
       final isBonus = bonusSet.contains(i);
       arrows.add(
         Arrow(
-          id: 'shape_${shape.id}_$i',
+          id: 'rapid_${shape.id}_$i',
           cells: cells,
           direction: dir,
           isBonus: isBonus,
@@ -415,7 +415,7 @@ class RapidController extends Notifier<GameState> {
     final Level level;
     if (pack != null) {
       final shapeId = _currentShuffledId();
-      level = _levelFromShape(pack.level(shapeId), seed);
+      level = _levelFromRapidShape(pack.level(shapeId), seed);
     } else {
       final cols = _rapidColumnsForBoard(boardCount);
       final rows = (cols * 1.5).round();
@@ -462,10 +462,11 @@ class RapidController extends Notifier<GameState> {
 
   Future<void> _loadPackAndApply(int token) async {
     try {
-      final pack = await ShapePack.load();
+      final pack = await rapid_pack.RapidPack.load();
       _cachedPack = pack;
       if (!ref.mounted || token != _rapidToken || state.isGameOver) return;
-      final level = _levelFromShape(pack.level(_currentShuffledId()), _boardSeed);
+      final level =
+          _levelFromRapidShape(pack.level(_currentShuffledId()), _boardSeed);
       state = state.copyWith(level: level, initialLevel: level);
     } catch (_) {
       // Keep procedural board if asset loading is unavailable.
