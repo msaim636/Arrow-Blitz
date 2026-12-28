@@ -7,6 +7,7 @@ class ShapeSaveMap {
 
   ShapeSaveMap(this.sourceVersion) {
     if (sourceVersion != ShapePack.previousVersion &&
+        sourceVersion != ShapePack.earlier300 &&
         sourceVersion != ShapePack.version) {
       throw FormatException('Unknown Levels version $sourceVersion');
     }
@@ -43,6 +44,10 @@ class ShapeSaveMap {
     if (source['pack'] != sourceVersion || raw is! int) return null;
     if (raw < 1 ||
         raw > (isPrevious ? ShapePack.previousCount : ShapePack.count)) {
+      return null;
+    }
+    // Only the first 50 layouts changed between the two 300-board editions.
+    if (sourceVersion == ShapePack.earlier300 && raw <= ShapePack.introCount) {
       return null;
     }
     final target = level(raw);

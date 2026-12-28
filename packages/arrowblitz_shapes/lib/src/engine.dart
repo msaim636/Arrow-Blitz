@@ -1,7 +1,8 @@
 part of '../arrowblitz_shapes.dart';
 
 class ShapePack {
-  static const version = 'sky-shapes-2';
+  static const version = 'sky-shapes-3';
+  static const earlier300 = 'sky-shapes-2';
   static const previousVersion = 'sky-shapes-1';
   static const introCount = 50;
   static const previousCount = 250;
@@ -87,12 +88,14 @@ class ShapeController extends ChangeNotifier {
   final ShapeLevel level;
   late final List<int> _owner = List<int>.filled(level.w * level.h, -1);
   final List<int> _history = [];
-  final Set<int> _redArrows = {};
+  final Set<int> _red = <int>{};
+  bool _restored = false;
+  bool get restored => _restored;
+  bool isRed(int k) => _red.contains(k);
   int? _hint;
   int _round = 0;
   int get round => _round;
   int? get hint => _hint;
-  Set<int> get redArrows => _redArrows;
   int get remaining => level.paths.length - _history.length;
   bool get cleared => remaining == 0;
   ShapeController(this.level) {
@@ -103,7 +106,8 @@ class ShapeController extends ChangeNotifier {
     _round++;
     _hint = null;
     _history.clear();
-    _redArrows.clear();
+    _restored = false;
+    _red.clear();
     _owner.fillRange(0, _owner.length, -1);
     for (var k = 0; k < level.paths.length; k++) {
       for (final p in level.paths[k]) {
@@ -128,15 +132,29 @@ class ShapeController extends ChangeNotifier {
 
   /// Skip transparent cells and removed paths. Stop only at a blocker or
   /// the rectangular board edge. Never use a linear-index row wrap.
-  int? firstBlocker(int k) {
+  int? firstBlocker(int k) => contact(k)?.owner;
+
+  ShapeContact? contact(int k) {
     if (!active(k)) return null;
     final a = level.paths[k], w = level.w, h = level.h;
     final d = a.last - a[a.length - 2];
     final dx = d.abs() == 1 ? d : 0, dy = d ~/ w;
     var x = a.last % w + dx, y = a.last ~/ w + dy;
+    int steps = 1;
     while (x >= 0 && x < w && y >= 0 && y < h) {
       final id = _owner[x + w * y];
-      if (id != -1) return id;
+      if (id != -1) {
+        final path = level.paths[id];
+        final cell = x + w * y;
+        final last = path.last == cell;
+        final otherDir = path.last - path[path.length - 2];
+        // Tip extension includes the rounded outline. Account for a
+        // transverse arrowhead as well as a plain shaft at the hit cell.
+        final radius = !last ? .1185 : otherDir == -d ? .381
+            : otherDir == d ? .269 : .203;
+        return ShapeContact(id, cell, steps, steps - .381 - radius);
+      }
+      steps++;
       x += dx;
       y += dy;
     }
@@ -159,35 +177,21 @@ class ShapeController extends ChangeNotifier {
     return true;
   }
 
-  /// Marks a blocked arrow as red so it stays highlighted and auto-exits
-  /// once its blocking obstacle clears.
-  void markBlocked(int k) {
-    if (!active(k)) return;
-    if (_redArrows.add(k)) {
-      notifyListeners();
-    }
-  }
-
-  /// Returns the first red (previously blocked) arrow that is now free to exit.
-  int? firstUnblockedRed() {
-    for (final k in _redArrows) {
-      if (isFree(k)) return k;
-    }
-    return null;
-  }
-
   void _remove(int k) {
     for (final cell in level.paths[k]) {
       _owner[cell] = -1;
     }
     _history.add(k);
-    _redArrows.remove(k);
+    _red.remove(k);
     if (_hint == k) _hint = null;
   }
 
   ShapeMove tryArrow(int k) {
     if (!active(k)) return ShapeMove.ignored;
-    if (firstBlocker(k) != null) return ShapeMove.blocked;
+    if (firstBlocker(k) != null) {
+      if (_red.add(k)) notifyListeners();
+      return ShapeMove.blocked;
+    }
     _remove(k);
     final result = cleared ? ShapeMove.cleared : ShapeMove.removed;
     notifyListeners();
@@ -198,7 +202,8 @@ class ShapeController extends ChangeNotifier {
   Map<String, dynamic> snapshot() => {
         'pack': ShapePack.version,
         'level': level.id,
-        'removed': List<int>.of(_history)
+        'removed': List<int>.of(_history),
+        'red': _red.toList()
       };
 
   /// Validate against a fresh board to avoid replacing state on bad input.
@@ -214,7 +219,14 @@ class ShapeController extends ChangeNotifier {
         if (k is! int || !check.isFree(k)) return false;
         check._remove(k);
       }
+      final marks = snapshot['red'] ?? const <int>[];
+      if (marks is! List || marks.length > check.remaining) return false;
+      for (final k in marks) {
+        if (k is! int || !check.active(k) || !check._red.add(k)) return false;
+      }
       _start();
+      _restored = true;
+      _red.addAll(check._red);
       for (final k in check._history) {
         _remove(k);
       }

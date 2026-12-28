@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
-const html = fs.readFileSync(path.resolve(__dirname, '../../preview/ArrowBlitz-Play-300.html'), 'utf8');
+const html = fs.readFileSync(path.resolve(__dirname, '../../preview/ArrowBlitz-Motion-Play.html'), 'utf8');
 const script = html.split('<script>')[1].split('</script>')[0];
 const data = require('../assets/levels.json');
 const embedded = JSON.parse(script.match(/^const levels=(.+)\.levels;$/m)[1]);
@@ -65,24 +65,24 @@ const results = vm.runInContext(`(() => {
   assert.equal(b.id,1);
   board.clientWidth=336; board.clientHeight=460;resize();
   function cell(p) { tap(bx+(p%b.w+.5)*z,by+(Math.floor(p/b.w)+.5)*z); }
-  cell(b.mask.indexOf('0'));assert.equal(s.lives,3);assert.equal(s.left,8);
+  tap(bx-.1*z,by+z);assert.equal(s.lives,3);assert.equal(s.left,10);
   $('#plus').click();assert(zoom>1);
   $('#hint').click();assert.equal(zoom,1);assert(free(hint));assert.equal(s.hints,2);
   $('#hint').click();assert.equal(s.hints,2);
-  cell(b.arrows[hint][0]);assert.equal(s.left,7);assert.equal(hint,-1);
+  cell(b.arrows[hint][0]);assert.equal(s.left,9);assert.equal(hint,-1);
   openLevel(1,true);
   const blocked=b.arrows.findIndex((_,k)=>!free(k));
   for(let i=0;i<3;i++)cell(b.arrows[blocked].at(-1));
-  assert.equal(s.left,8);assert.equal(s.lives,0);
+  assert.equal(s.left,10);assert.equal(s.lives,0);
   assert.equal($('#title').textContent,'Out of lives');$('#ok').click();
-  assert.equal(s.lives,3);assert.equal(s.left,8);
+  assert.equal(s.lives,3);assert.equal(s.left,10);
   $('#level').click();assert.equal(gallery.children.length,300);
   const shown=()=>gallery.children.filter(el=>!el.hidden);
   [300,20,10,20,250].forEach((n,i)=>{
     tabs.onclick({target:tabs.children[i]});assert.equal(shown().length,n);
   });
   tabs.onclick({target:tabs.children[3]});
-  q.value='sky wings';q.oninput();assert.equal(shown().length,1);
+  q.value='sky summit';q.oninput();assert.equal(shown().length,1);
   q.onkeydown({key:'Enter'});assert.equal(b.id,50);
   assert.equal($('#mode span').textContent,'Intermediate');
   $('#next').click();assert.equal(b.id,51);assert.equal(b.name,'Fox');
@@ -112,6 +112,6 @@ const results = vm.runInContext(`(() => {
   assert.equal($('#next').disabled,true);
   return [levels.length,moves];
 })()`, context, {timeout:60000});
-assert.equal(results[1],38468);
+assert.equal(results[1],39230);
 console.log('PASS • Preview logic, picker, bands, hints, lives, retry, 1–300 transitions, end guard.');
 console.log('Independent move order cleared', results[0], 'levels in',results[1],'moves.');

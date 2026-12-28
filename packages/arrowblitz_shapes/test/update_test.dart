@@ -11,15 +11,15 @@ void main() {
 
   test('Names, difficulty and number boundaries match the campaign', () {
     expect(ShapePack.count, 300);
-    expect(pack.level(1).name, 'Lift Off');
-    expect(pack.level(1).paths.length, 8);
+    expect(pack.level(1).name, 'First Steps');
+    expect(pack.level(1).paths.length, 10);
     expect(pack.level(20).difficulty, 'Easy');
     expect(pack.level(21).difficulty, 'Normal');
     expect(pack.level(30).difficulty, 'Normal');
     expect(pack.level(31).difficulty, 'Intermediate');
     expect(pack.level(50).difficulty, 'Intermediate');
-    expect(pack.level(50).name, 'Sky Wings');
-    expect(pack.level(50).paths.length, 66);
+    expect(pack.level(50).name, 'Sky Summit');
+    expect(pack.level(50).paths.length, 87);
     expect(pack.level(50).previousId, isNull);
     expect(pack.level(51).name, 'Fox');
     expect(pack.level(51).difficulty, 'Expert');

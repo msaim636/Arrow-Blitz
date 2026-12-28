@@ -17,7 +17,7 @@ void main() {
 
   Future<void> settle(WidgetTester t) async {
     await t.pump();
-    await t.pump(const Duration(milliseconds: 360));
+    await t.pump(const Duration(milliseconds: 720));
     await t.pump();
   }
 
@@ -33,7 +33,8 @@ void main() {
                 onBlocked: (_) => errors++,
                 onRemoved: (_) => removed++,
                 onCleared: () => win++))));
-    await t.tapAt(hit(t, l, l.mask.indexOf('0')));
+    await settle(t);
+    await t.tapAt(t.getTopLeft(find.byKey(key)) + const Offset(1, 1));
     await settle(t);
     expect(errors, 0);
     final bad =

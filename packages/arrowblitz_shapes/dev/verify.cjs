@@ -3,10 +3,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
 const {levels,schema,pack}=require('../assets/levels.json'),solutions=require('./solutions.json');
 const hash=data=>require('node:crypto').createHash('sha256').update(JSON.stringify(data)).digest('hex');
 assert.equal(schema,1);
-assert.equal(pack,'sky-shapes-2');
+assert.equal(pack,'sky-shapes-3');
 const difficulty=id=>id<=20?'Easy':id<=30?'Normal':id<=50?'Intermediate':'Expert';
-const groups=[[1,10,8,16,5,6,2,5],[11,20,17,23,5,7,5,8],
- [21,30,24,31,5,6,8,12],[31,40,32,42,4,5,12,17],[41,50,44,66,3,4,18,29]];
+const groups=[[1,10,10,22,5,6,3,7],[11,20,23,37,5,6,7,10],
+ [21,30,38,53,5,6,10,14],[31,40,54,64,4,7,14,20],[41,50,66,87,3,5,20,32]];
 // Ordinal-independent check against the shipped 250-board pack, including path order.
 assert.equal(hash(levels.slice(50).map((b,i)=>({...b,id:i+1}))),'3ea27265d6a372d15f3085b44e5befdc26d01159d3849ceb24cca8810319783e','Legacy data changed');
 assert.equal(hash(solutions.slice(50)),'2a83b2180dd9c3b8371cc495b907ed2a03732daef5bd487247cfa120e8e69917','Legacy reference moves changed');
@@ -37,7 +37,7 @@ function validate(b){
      run=d===prev?run+1:1;
      maxStraight=Math.max(maxStraight,run);
      prev=d;
-     assert(run<=3);
+     assert(run<=(id<=50?4:3));
      for(let j=0;j<i-1;j++)assert(edge(p,piece[j])!==1);
     }
    });
@@ -62,7 +62,7 @@ function validate(b){
    assert(id>=lo&&id<=hi&&arrows.length>=al&&arrows.length<=ah,'arrow count on '+id);
    assert(legal>=ol&&legal<=oh,'opening count on '+id);
    assert(layers>=dl&&layers<=dh,'layers on '+id);
-   assert(longest <= (id<=10?4:id<=30?5:6),'long arrow on '+id);
+   assert(longest <= (id<=5?5:id<=24?6:7),'long arrow on '+id);
    assert(legal<arrows.length);
    if(id>1){
       assert(arrows.length>=records.at(-1).arrows,'arrow count decreased at '+id);

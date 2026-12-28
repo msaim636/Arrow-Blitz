@@ -1,10 +1,15 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'level_sounds.dart';
 import 'package:arrowblitz_shapes/arrowblitz_shapes.dart';
 import 'package:arrowblitz_ui/arrowblitz_ui.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final sounds = LevelSounds();
+  final ready = sounds.prepare();
   final pack = await ShapePack.load();
+  await ready.timeout(const Duration(seconds: 2), onTimeout: () {});
   runApp(MaterialApp(
     title: 'ArrowBlitz • Levels',
     debugShowCheckedModeBanner: false,
@@ -12,14 +17,15 @@ Future<void> main() async {
         fontFamily: 'packages/arrowblitz_ui/SkyBody',
         colorSchemeSeed: const Color(0xff0b73ea),
         useMaterial3: true),
-    home: Playground(pack: pack),
+    home: Playground(pack: pack, sounds: sounds),
   ));
 }
 
 /// Preview host. Inside the full game, keep its real route, saves and counters.
 class Playground extends StatefulWidget {
-  const Playground({super.key, required this.pack, this.start = 1});
+  const Playground({super.key, required this.pack, this.start = 1, this.sounds});
   final ShapePack pack;
+  final LevelSounds? sounds;
   final int start;
   @override
   State<Playground> createState() => _PlaygroundState();
@@ -37,6 +43,8 @@ class _PlaygroundState extends State<Playground> {
 
   @override
   void dispose() {
+    final sounds = widget.sounds;
+    if (sounds != null) unawaited(sounds.dispose());
     board.dispose();
     super.dispose();
   }
@@ -110,7 +118,7 @@ class _PlaygroundState extends State<Playground> {
         builder: (context) => AlertDialog(
               title: Text(board.level.name),
               content: const Text(
-                  'Tap any part of an arrow. Its head needs a clear line to the edge, even across a gap. A blocked tap costs one heart. Pinch to zoom and drag to pan. Tap Back to choose any of the 300 levels.'),
+                  'Tap any part of an arrow. Its head needs a clear line to the edge, even across a gap. A blocked arrow bumps, returns red and costs one heart. Clear its path and tap it again. Pinch to zoom and drag to pan. Tap Back to choose any of the 300 levels.'),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(context),
@@ -129,6 +137,8 @@ class _PlaygroundState extends State<Playground> {
                   ('pick', 'Choose a level'),
                   ('retry', 'Restart level'),
                   ('night', night ? 'Light mode' : 'Dark mode'),
+                  if (widget.sounds != null)
+                    ('sound', widget.sounds!.enabled ? 'Mute sound' : 'Enable sound'),
                   ('help', 'How to play')
                 ])
                   SimpleDialogOption(
@@ -144,6 +154,9 @@ class _PlaygroundState extends State<Playground> {
         open(board.level.id);
       case 'night':
         setState(() => night = !night);
+      case 'sound':
+        final sounds = widget.sounds!;
+        setState(() => sounds.enabled = !sounds.enabled);
       case 'help':
         await help();
     }
@@ -183,6 +196,7 @@ class _PlaygroundState extends State<Playground> {
                   key: ObjectKey(board),
                   controller: board,
                   night: night,
+                  onCue: widget.sounds?.play,
                   onBlocked: (_) => setState(() => lives--),
                 ),
               );

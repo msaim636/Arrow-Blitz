@@ -55,8 +55,37 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
   }
 
   String _snapshotKey(int levelId) => 'levels/${ShapePack.version}/$levelId';
+  String _v2SnapshotKey(int levelId) =>
+      'levels/${ShapePack.earlier300}/$levelId';
   String _legacySnapshotKey(int previousId) =>
       'levels/${ShapePack.previousVersion}/$previousId';
+
+  bool _tryMigrateSnapshot({
+    required ShapePack pack,
+    required ShapeController controller,
+    required String sourceVersion,
+    required String sourceKey,
+    required int targetId,
+  }) {
+    final prefs = ref.read(sharedPreferencesProvider);
+    final oldRaw = prefs.getString(sourceKey);
+    if (oldRaw == null) return false;
+    try {
+      final decoded = jsonDecode(oldRaw);
+      if (decoded is Map<String, dynamic>) {
+        final migrated = ShapeSaveMap(sourceVersion).snapshot(pack, decoded);
+        if (migrated != null && controller.restore(migrated)) {
+          unawaited(
+            prefs.setString(_snapshotKey(targetId), jsonEncode(migrated)),
+          );
+          return true;
+        }
+      }
+    } catch (_) {
+      // Preserve old raw backup and open a clean board.
+    }
+    return false;
+  }
 
   void _initBoardWithPack(ShapePack pack, int safeId) {
     final shapeLevel = pack.level(safeId);
@@ -74,26 +103,25 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
         // Ignore malformed or mismatched snapshots and start fresh.
       }
     }
+    // Migrate sky-shapes-2 snapshots only for unchanged boards 51..300.
+    if (!restored && safeId > ShapePack.introCount) {
+      restored = _tryMigrateSnapshot(
+        pack: pack,
+        controller: controller,
+        sourceVersion: ShapePack.earlier300,
+        sourceKey: _v2SnapshotKey(safeId),
+        targetId: safeId,
+      );
+    }
     // Migrate legacy sky-shapes-1 snapshot for levels 51..300 on demand.
     if (!restored && shapeLevel.previousId != null) {
-      final oldKey = _legacySnapshotKey(shapeLevel.previousId!);
-      final oldRaw = prefs.getString(oldKey);
-      if (oldRaw != null) {
-        try {
-          final decoded = jsonDecode(oldRaw);
-          if (decoded is Map<String, dynamic>) {
-            final migrated =
-                ShapeSaveMap(ShapePack.previousVersion).snapshot(pack, decoded);
-            if (migrated != null && controller.restore(migrated)) {
-              unawaited(
-                prefs.setString(_snapshotKey(safeId), jsonEncode(migrated)),
-              );
-            }
-          }
-        } catch (_) {
-          // Preserve old raw backup and open a clean board.
-        }
-      }
+      _tryMigrateSnapshot(
+        pack: pack,
+        controller: controller,
+        sourceVersion: ShapePack.previousVersion,
+        sourceKey: _legacySnapshotKey(shapeLevel.previousId!),
+        targetId: safeId,
+      );
     }
     _board?.dispose();
     _board = controller;
@@ -148,7 +176,6 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
     if (_completedOnce || !mounted) return;
     _completedOnce = true;
     _clearSnapshot(levelId);
-    ref.read(feedbackProvider).onBoardComplete();
     ref.read(levelsProvider.notifier).completeShapeLevel(levelId);
     _scheduleResultNavigation(isWin: true, levelNum: levelId);
   }
@@ -362,11 +389,12 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
               controller: board,
               night: isDark,
               enabled: canInteract,
-              onValidFeedback: () => ref.read(feedbackProvider).onValidTap(),
-              onBlockedFeedback: () =>
-                  ref.read(feedbackProvider).onBlockedTap(),
+              onCue: (cue) => ref.read(feedbackProvider).playShapeCue(cue),
               onBlocked: (_) {
                 ref.read(levelsProvider.notifier).handleWrongTap();
+                if (ref.read(levelsProvider).lives > 0) {
+                  _saveSnapshot(gameState.levelNumber, board);
+                }
               },
               onRemoved: (_) {
                 _saveSnapshot(gameState.levelNumber, board);

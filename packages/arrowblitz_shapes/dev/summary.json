@@ -3,117 +3,117 @@
   "distinctMasks": 300,
   "openings1": 194,
   "openings2": 56,
-  "minLayers": 2,
+  "minLayers": 3,
   "peakLayers": 125,
-  "arrows": 38468,
-  "cells": 149342,
-  "minArrows": 8,
+  "arrows": 39230,
+  "cells": 153499,
+  "minArrows": 10,
   "maxArrows": 253,
   "longest": 7,
-  "bent": 28582,
-  "percentBends": 74.3,
-  "doubles": 10495,
+  "bent": 29095,
+  "percentBends": 74.17,
+  "doubles": 10675,
   "lengths": {
-    "2": 7262,
-    "3": 6641,
-    "4": 11076,
-    "5": 10421,
-    "6": 2990,
-    "7": 78
+    "2": 7367,
+    "3": 6464,
+    "4": 11176,
+    "5": 10861,
+    "6": 3170,
+    "7": 192
   },
   "originalBoardsUnchanged": 250,
-  "newArrows": 1500,
-  "newCells": 5131,
+  "newArrows": 2262,
+  "newCells": 9288,
   "bands": [
     {
       "first": 1,
       "last": 10,
       "arrows": [
-        8,
-        16
+        10,
+        22
       ],
       "openingMoves": [
         5,
         6
       ],
       "layers": [
-        2,
-        5
+        3,
+        7
       ],
-      "meanArrows": 11.8,
-      "meanLayers": 3.6
+      "meanArrows": 16,
+      "meanLayers": 5.1
     },
     {
       "first": 11,
       "last": 20,
       "arrows": [
-        17,
-        23
-      ],
-      "openingMoves": [
-        5,
-        7
-      ],
-      "layers": [
-        5,
-        8
-      ],
-      "meanArrows": 20,
-      "meanLayers": 6.3
-    },
-    {
-      "first": 21,
-      "last": 30,
-      "arrows": [
-        24,
-        31
+        23,
+        37
       ],
       "openingMoves": [
         5,
         6
       ],
       "layers": [
-        8,
-        12
+        7,
+        10
       ],
-      "meanArrows": 26.9,
-      "meanLayers": 9.7
+      "meanArrows": 29.9,
+      "meanLayers": 8.5
+    },
+    {
+      "first": 21,
+      "last": 30,
+      "arrows": [
+        38,
+        53
+      ],
+      "openingMoves": [
+        5,
+        6
+      ],
+      "layers": [
+        10,
+        14
+      ],
+      "meanArrows": 45.9,
+      "meanLayers": 11.9
     },
     {
       "first": 31,
       "last": 40,
       "arrows": [
-        32,
-        42
+        54,
+        64
       ],
       "openingMoves": [
         4,
-        5
+        7
       ],
       "layers": [
-        12,
-        17
+        14,
+        20
       ],
-      "meanArrows": 36.8,
-      "meanLayers": 14.2
+      "meanArrows": 58.8,
+      "meanLayers": 16.9
     },
     {
       "first": 41,
       "last": 50,
       "arrows": [
-        44,
-        66
+        66,
+        87
       ],
       "openingMoves": [
         3,
-        4
+        5
       ],
       "layers": [
-        18,
-        29
+        20,
+        32
       ],
-      "meanArrows": 54.5,
-      "meanLayers": 22
+      "meanArrows": 75.6,
+      "meanLayers": 25.1
     },
     {
       "first": 51,

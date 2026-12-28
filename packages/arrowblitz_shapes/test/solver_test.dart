@@ -38,7 +38,7 @@ void main() {
       expect(c.requestHint(), false);
       c.dispose();
     }
-    expect(total, 38468);
+    expect(total, 39230);
     expect(singles, 194);
   });
 

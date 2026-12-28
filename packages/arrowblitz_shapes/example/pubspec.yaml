@@ -1,12 +1,13 @@
 name: shape_playground
 description: Standalone inspector for all 300 ArrowBlitz Levels boards.
 publish_to: none
-version: 2.0.0
+version: 3.0.0
 environment:
-  sdk: '>=3.5.0 <4.0.0'
+  sdk: '>=3.6.0 <4.0.0'
 dependencies:
   flutter:
     sdk: flutter
+  audioplayers: ^6.8.1
   arrowblitz_shapes:
     path: ../
   arrowblitz_ui:

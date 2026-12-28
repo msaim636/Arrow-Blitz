@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:arrowblitz_shapes/arrowblitz_shapes.dart' show ShapeCue;
 import 'package:arrowblitz_ui/arrowblitz_ui.dart' show arrowBlitzButtonTapSound;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
@@ -25,6 +26,9 @@ class FeedbackService {
 
   final Ref _ref;
   final Map<String, AudioPool> _pools = {};
+  final Map<ShapeCue, AudioPool> _shapePools = {};
+  final AudioCache _shapeCache =
+      AudioCache(prefix: 'packages/arrowblitz_shapes/assets/sfx/');
   bool _audioSupported = true;
   bool _warming = false;
 
@@ -41,7 +45,86 @@ class FeedbackService {
     await _ensurePool(_exitAsset, minPlayers: 2, maxPlayers: 5);
     await _ensurePool(_blockedAsset, minPlayers: 1, maxPlayers: 3);
     await _ensurePool(_completeAsset, minPlayers: 1, maxPlayers: 2);
+    for (final cue in ShapeCue.values) {
+      await _ensureShapePool(cue);
+    }
     _warming = false;
+  }
+
+  Future<AudioPool?> _ensureShapePool(ShapeCue cue) async {
+    if (!_audioSupported) return null;
+    final existing = _shapePools[cue];
+    if (existing != null) return existing;
+
+    final completer = Completer<AudioPool?>();
+    runZonedGuarded(
+      () async {
+        try {
+          final pool = await AudioPool.create(
+            source: AssetSource('${cue.name}.wav'),
+            audioCache: _shapeCache,
+            minPlayers: 1,
+            maxPlayers: cue == ShapeCue.slide ? 3 : 1,
+          );
+          if (_audioSupported) {
+            _shapePools[cue] = pool;
+            if (!completer.isCompleted) completer.complete(pool);
+          } else {
+            await pool.dispose();
+            if (!completer.isCompleted) completer.complete(null);
+          }
+        } catch (error) {
+          if (error is MissingPluginException) {
+            _audioSupported = false;
+          }
+          if (!completer.isCompleted) completer.complete(null);
+        }
+      },
+      (error, _) {
+        if (error is MissingPluginException) {
+          _audioSupported = false;
+        }
+        if (!completer.isCompleted) completer.complete(null);
+      },
+    );
+    return completer.future;
+  }
+
+  /// Dispatches one of the four supplied Levels cues (`entry`, `slide`,
+  /// `impact`, `clear`) respecting Sound and Vibration settings independently.
+  void playShapeCue(ShapeCue cue) {
+    final settings = _ref.read(settingsProvider);
+    if (settings.vibrationEnabled) {
+      switch (cue) {
+        case ShapeCue.entry:
+          break;
+        case ShapeCue.slide:
+          unawaited(HapticFeedback.lightImpact());
+          break;
+        case ShapeCue.impact:
+          unawaited(HapticFeedback.mediumImpact());
+          break;
+        case ShapeCue.clear:
+          unawaited(HapticFeedback.mediumImpact());
+          break;
+      }
+    }
+    if (settings.soundEnabled) {
+      unawaited(_playShape(cue));
+    }
+  }
+
+  Future<void> _playShape(ShapeCue cue) async {
+    if (!_audioSupported) return;
+    final pool = _shapePools[cue] ?? await _ensureShapePool(cue);
+    if (pool == null || !_audioSupported) return;
+    try {
+      await pool.start(volume: 0.82);
+    } on MissingPluginException {
+      _audioSupported = false;
+    } catch (_) {
+      // Ignore audio errors in headless/test environments.
+    }
   }
 
   Future<AudioPool?> _ensurePool(
@@ -150,6 +233,10 @@ class FeedbackService {
       unawaited(pool.dispose());
     }
     _pools.clear();
+    for (final pool in _shapePools.values) {
+      unawaited(pool.dispose());
+    }
+    _shapePools.clear();
   }
 }
 

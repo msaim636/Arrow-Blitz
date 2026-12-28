@@ -24,22 +24,39 @@ class StorageKeys {
   static const String darkMode = 'dark_mode';
 }
 
-/// One-time migration from `sky-shapes-1` (250 levels) to `sky-shapes-2`
-/// (300 levels: 50 new intro boards at 1..50, old 1..250 shifted to 51..300).
-/// Never modifies Rapid Fire data, settings, or fresh/untouched installs.
+/// One-time migration to `sky-shapes-3` (300 levels with updated intro 1..50,
+/// preserving 51..300 identically).
+/// - Fresh install / untouched -> start at 1, mark `sky-shapes-3`.
+/// - `sky-shapes-1` (250) -> backup old value and shift 1..250 -> 51..300 once.
+/// - `sky-shapes-2` (300) -> keep every level ID as is (never shift again!).
+/// Never modifies Rapid Fire data or settings.
 Future<void> migrateLevelsProgress(SharedPreferences prefs) async {
   final storedVersion = prefs.getString(StorageKeys.levelsPackVersion);
   if (storedVersion == ShapePack.version) return;
 
+  if (storedVersion == ShapePack.earlier300) {
+    // IDs 1..300 stay identical; snapshot compatibility is checked per level.
+    await prefs.setString(StorageKeys.levelsPackVersion, ShapePack.version);
+    return;
+  }
+
   final oldUnlocked = prefs.getInt(StorageKeys.unlockedLevel);
   final hasOldSnapshots =
       prefs.getKeys().any((k) => k.startsWith('levels/sky-shapes-1/'));
-  final hasRealHistory =
+  final hasV2Snapshots =
+      prefs.getKeys().any((k) => k.startsWith('levels/sky-shapes-2/'));
+
+  if (hasV2Snapshots) {
+    await prefs.setString(StorageKeys.levelsPackVersion, ShapePack.version);
+    return;
+  }
+
+  final hasRealV1History =
       storedVersion == ShapePack.previousVersion ||
       hasOldSnapshots ||
       (oldUnlocked != null && oldUnlocked > 1);
 
-  if (!hasRealHistory) {
+  if (!hasRealV1History) {
     await prefs.setString(StorageKeys.levelsPackVersion, ShapePack.version);
     return;
   }
