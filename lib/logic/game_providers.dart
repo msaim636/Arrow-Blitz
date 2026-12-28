@@ -15,6 +15,7 @@ class StorageKeys {
 
   static const String unlockedLevel = 'unlocked_level';
   static const String levelsPackVersion = 'levels_pack_version';
+  static const String levelsResetToOne = 'levels_reset_to_one_v3';
   static const String levelsBackupUnlockedLevel =
       'levels_backup_sky_shapes_1/unlocked_level';
   static const String rapidBestScore = 'rapid_best_score';
@@ -26,16 +27,25 @@ class StorageKeys {
 
 /// One-time migration to `sky-shapes-3` (300 levels with updated intro 1..50,
 /// preserving 51..300 identically).
-/// - Fresh install / untouched -> start at 1, mark `sky-shapes-3`.
-/// - `sky-shapes-1` (250) -> backup old value and shift 1..250 -> 51..300 once.
-/// - `sky-shapes-2` (300) -> keep every level ID as is (never shift again!).
+/// Also applies a one-time reset to Level 1 as requested so previously skewed
+/// test progress (e.g. Level 16) starts cleanly at Level 1.
 /// Never modifies Rapid Fire data or settings.
 Future<void> migrateLevelsProgress(SharedPreferences prefs) async {
+  if (!(prefs.getBool(StorageKeys.levelsResetToOne) ?? false)) {
+    final oldUnlocked = prefs.getInt(StorageKeys.unlockedLevel);
+    if (oldUnlocked != null && oldUnlocked > 1) {
+      await prefs.setInt(StorageKeys.levelsBackupUnlockedLevel, oldUnlocked);
+    }
+    await prefs.setInt(StorageKeys.unlockedLevel, 1);
+    await prefs.setString(StorageKeys.levelsPackVersion, ShapePack.version);
+    await prefs.setBool(StorageKeys.levelsResetToOne, true);
+    return;
+  }
+
   final storedVersion = prefs.getString(StorageKeys.levelsPackVersion);
   if (storedVersion == ShapePack.version) return;
 
   if (storedVersion == ShapePack.earlier300) {
-    // IDs 1..300 stay identical; snapshot compatibility is checked per level.
     await prefs.setString(StorageKeys.levelsPackVersion, ShapePack.version);
     return;
   }
@@ -63,7 +73,6 @@ Future<void> migrateLevelsProgress(SharedPreferences prefs) async {
 
   final map = ShapeSaveMap(ShapePack.previousVersion);
   if (oldUnlocked != null) {
-    // Preserve backup of the old namespace before remapping.
     await prefs.setInt(StorageKeys.levelsBackupUnlockedLevel, oldUnlocked);
     if (oldUnlocked >= 1 && oldUnlocked <= ShapePack.previousCount) {
       await prefs.setInt(StorageKeys.unlockedLevel, map.level(oldUnlocked));

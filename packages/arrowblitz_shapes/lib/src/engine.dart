@@ -79,6 +79,22 @@ class ShapeLevel {
         paths = List<List<int>>.unmodifiable((m['arrows'] as List)
             .map((a) => List<int>.unmodifiable(a as List)));
 
+  /// Constructs a [ShapeLevel] directly from an in-memory rectangular board
+  /// (used by Rapid Fire so it shares the exact same motion, collision, and
+  /// sound pipeline without modifying `levels.json`).
+  ShapeLevel.fromBoard({
+    required this.id,
+    required this.w,
+    required this.h,
+    required List<List<int>> paths,
+    this.name = 'Rapid',
+    this.kind = 'rapid',
+    String? mask,
+  })  : mask = mask ?? ('1' * (w * h)),
+        paths = List<List<int>>.unmodifiable(
+          paths.map((a) => List<int>.unmodifiable(a)),
+        );
+
   int tone(int p) => mask.codeUnitAt(p) - 48;
 }
 

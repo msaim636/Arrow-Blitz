@@ -1,14 +1,15 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:arrowblitz_shapes/arrowblitz_shapes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants.dart';
 import '../../core/feedback_service.dart';
 import '../../logic/game_providers.dart';
+import '../../models/arrow.dart';
 import '../../models/game_state.dart';
-import '../../widgets/board_painter.dart';
 import '../../widgets/timer_bar.dart';
 import '../result/result_screen.dart';
 
@@ -29,9 +30,44 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
   bool _navigatedToResult = false;
   Timer? _transitionTimer;
 
+  ShapeController? _board;
+  int _boardKeySeed = -1;
+  List<Arrow> _boardArrows = const [];
+  Map<int, Color> _bonusColors = const {};
+
+  void _ensureBoard(GameState gameState) {
+    final seed = gameState.boardCount * 100000 + gameState.levelNumber;
+    if (_board != null && _boardKeySeed == seed) return;
+    _boardKeySeed = seed;
+    final level = gameState.initialLevel ?? gameState.level;
+    final paths = <List<int>>[];
+    final colors = <int, Color>{};
+    for (var i = 0; i < level.arrows.length; i++) {
+      final arrow = level.arrows[i];
+      paths.add([
+        for (final c in arrow.cells) c.row * level.columns + c.col,
+      ]);
+      if (arrow.isBonus) {
+        colors[i] = Color(arrow.colorValue);
+      }
+    }
+    _board?.dispose();
+    _board = ShapeController(
+      ShapeLevel.fromBoard(
+        id: gameState.boardCount + 1,
+        w: level.columns,
+        h: level.rows,
+        paths: paths,
+      ),
+    );
+    _boardArrows = level.arrows;
+    _bonusColors = colors;
+  }
+
   @override
   void dispose() {
     _transitionTimer?.cancel();
+    _board?.dispose();
     for (final d in _deltas) {
       d.controller.dispose();
     }
@@ -101,13 +137,12 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
   @override
   Widget build(BuildContext context) {
     final gameState = ref.watch(rapidProvider);
+    _ensureBoard(gameState);
+    final board = _board!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final boardColor = isDark ? AppColors.darkSurface : Colors.white;
 
     ref.listen<GameState>(rapidProvider, (prev, next) {
-      if (prev != null && next.boardCount > prev.boardCount) {
-        ref.read(feedbackProvider).onBoardComplete();
-      }
       if (next.isGameOver) {
         _scheduleGameOver(next);
       }
@@ -264,13 +299,24 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
                                         ),
                                       ],
                                     )
-                                  : BoardView(
-                                      level: gameState.level,
-                                      redArrowIds: gameState.redArrowIds,
-                                      onArrowExit: (arrow, tapPos) {
-                                        ref
-                                            .read(feedbackProvider)
-                                            .onValidTap();
+                                  : ShapeBoard(
+                                      key: ObjectKey(board),
+                                      controller: board,
+                                      night: isDark,
+                                      enabled: !gameState.isPaused &&
+                                          !gameState.isGameOver &&
+                                          !board.cleared,
+                                      showControls: false,
+                                      arrowColors: _bonusColors,
+                                      onCue: (cue) => ref
+                                          .read(feedbackProvider)
+                                          .playShapeCue(cue),
+                                      onRemovedAt: (index, tapPos) {
+                                        if (index < 0 ||
+                                            index >= _boardArrows.length) {
+                                          return;
+                                        }
+                                        final arrow = _boardArrows[index];
                                         if (arrow.isBonus) {
                                           _spawnDelta(
                                             '+10',
@@ -282,15 +328,16 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
                                             .read(rapidProvider.notifier)
                                             .handleArrowExit(arrow);
                                       },
-                                      onArrowBlocked: (arrow, tapPos) {
-                                        ref
-                                            .read(feedbackProvider)
-                                            .onBlockedTap();
+                                      onBlockedAt: (index, tapPos) {
                                         _spawnDelta(
                                           '-10',
                                           AppColors.wrongTap,
                                           tapPos,
                                         );
+                                        final arrow = (index >= 0 &&
+                                                index < _boardArrows.length)
+                                            ? _boardArrows[index]
+                                            : null;
                                         ref
                                             .read(rapidProvider.notifier)
                                             .handleWrongTap(arrow);
