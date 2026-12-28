@@ -1,11 +1,24 @@
 part of '../arrowblitz_shapes.dart';
 
 class ShapePack {
-  static const version = 'sky-shapes-1';
+  static const version = 'sky-shapes-2';
+  static const previousVersion = 'sky-shapes-1';
+  static const introCount = 50;
+  static const previousCount = 250;
+  static const count = introCount + previousCount;
   static const asset = 'packages/arrowblitz_shapes/assets/levels.json';
   static Future<ShapePack>? _cache;
-  static Future<ShapePack> load() =>
-      _cache ??= rootBundle.loadString(asset).then(decode);
+  static Future<ShapePack> load() => _cache ??= _readAsset();
+
+  static Future<ShapePack> _readAsset() async {
+    try {
+      return decode(await rootBundle.loadString(asset));
+    } catch (_) {
+      _cache = null;
+      rethrow;
+    }
+  }
+
   final List<ShapeLevel> levels;
   ShapePack._(this.levels);
 
@@ -25,8 +38,9 @@ class ShapePack {
       }
       return level;
     });
-    if (result.length != 250)
-      throw const FormatException('Expected 250 levels');
+    if (result.length != count) {
+      throw const FormatException('Expected 300 levels');
+    }
     return ShapePack._(List.unmodifiable(result));
   }
 
@@ -39,6 +53,18 @@ class ShapePack {
 class ShapeLevel {
   final int id, w, h;
   final String name, kind, mask;
+
+  /// Derived from the fixed campaign. The original boards keep their data.
+  String get difficulty {
+    if (id <= 20) return 'Easy';
+    if (id <= 30) return 'Normal';
+    if (id <= ShapePack.introCount) return 'Intermediate';
+    return 'Expert';
+  }
+
+  /// Null means this board did not exist in the previous campaign.
+  int? get previousId =>
+      id > ShapePack.introCount ? id - ShapePack.introCount : null;
 
   /// Each path follows unit steps from tail to head. Cell ID = y * w + x.
   final List<List<int>> paths;

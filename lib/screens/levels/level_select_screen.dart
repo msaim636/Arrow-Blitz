@@ -1,10 +1,10 @@
+import 'package:arrowblitz_shapes/arrowblitz_shapes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sky_level_map/sky_level_map.dart';
 
 import '../../core/feedback_service.dart';
 import '../../logic/game_providers.dart';
-import '../../logic/generator.dart';
 import 'levels_screen.dart';
 
 /// Levels map screen hosting the supplied [SkyLevelMap] widget connected to
@@ -37,8 +37,7 @@ class _LevelSelectScreenState extends ConsumerState<LevelSelectScreen> {
   @override
   Widget build(BuildContext context) {
     final progress = ref.watch(progressProvider);
-    final currentLevel =
-        progress.unlockedLevel.clamp(1, LevelGenerator.totalLevels);
+    final currentLevel = progress.unlockedLevel.clamp(1, ShapePack.count);
 
     return Scaffold(
       body: Stack(
@@ -46,7 +45,7 @@ class _LevelSelectScreenState extends ConsumerState<LevelSelectScreen> {
           Positioned.fill(
             child: SkyLevelMap(
               currentLevel: currentLevel,
-              totalLevels: LevelGenerator.totalLevels,
+              totalLevels: ShapePack.count,
               showNavigation: false,
               onPlay: _startLevel,
             ),

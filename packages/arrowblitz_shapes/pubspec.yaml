@@ -1,7 +1,7 @@
 name: arrowblitz_shapes
 description: Offline silhouette levels and board widget for ArrowBlitz Levels mode.
 publish_to: none
-version: 1.0.0
+version: 2.0.0
 environment:
   sdk: '>=3.5.0 <4.0.0'
   flutter: '>=3.24.0'

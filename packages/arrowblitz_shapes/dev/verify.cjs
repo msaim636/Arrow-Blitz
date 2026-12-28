@@ -1,6 +1,15 @@
 // Independent offline checker. Run with Node 18+ from any directory.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {levels}=require('../assets/levels.json'),solutions=require('./solutions.json');
+const {levels,schema,pack}=require('../assets/levels.json'),solutions=require('./solutions.json');
+const hash=data=>require('node:crypto').createHash('sha256').update(JSON.stringify(data)).digest('hex');
+assert.equal(schema,1);
+assert.equal(pack,'sky-shapes-2');
+const difficulty=id=>id<=20?'Easy':id<=30?'Normal':id<=50?'Intermediate':'Expert';
+const groups=[[1,10,8,16,5,6,2,5],[11,20,17,23,5,7,5,8],
+ [21,30,24,31,5,6,8,12],[31,40,32,42,4,5,12,17],[41,50,44,66,3,4,18,29]];
+// Ordinal-independent check against the shipped 250-board pack, including path order.
+assert.equal(hash(levels.slice(50).map((b,i)=>({...b,id:i+1}))),'3ea27265d6a372d15f3085b44e5befdc26d01159d3849ceb24cca8810319783e','Legacy data changed');
+assert.equal(hash(solutions.slice(50)),'2a83b2180dd9c3b8371cc495b907ed2a03732daef5bd487247cfa120e8e69917','Legacy reference moves changed');
 const masks=new Set(),names=new Set(),records=[],lengths={};
 function validate(b){
  const {id,w,h,mask,arrows,name,kind}=b;
@@ -41,12 +50,24 @@ function validate(b){
  for(let i=0;i<mask.length;i++)assert.equal(cells[i]!==-1,mask[i]!=='0');
  const deps=rays.map((r,k)=>{let d=[...new Set(r.map(p=>cells[p]).filter(i=>i!==-1))];assert(!d.includes(k));return d;});
  const legal=deps.filter(x=>x.length===0).length;
- assert(legal>=1&&legal<=2,'opening count on '+id);
+ if(id>50)assert(legal>=1&&legal<=2,'legacy opening count on '+id);
  let left=new Set(arrows.map((a,i)=>i)),layers=0;
  while(left.size){
    let options=[...left].filter(a=>deps[a].every(i=>!left.has(i)));
    assert(options.length,'cycle on board '+id);layers++;
    for(const k of options)left.delete(k);
+ }
+ if(id<=50){
+   const [lo,hi,al,ah,ol,oh,dl,dh]=groups[Math.floor((id-1)/10)];
+   assert(id>=lo&&id<=hi&&arrows.length>=al&&arrows.length<=ah,'arrow count on '+id);
+   assert(legal>=ol&&legal<=oh,'opening count on '+id);
+   assert(layers>=dl&&layers<=dh,'layers on '+id);
+   assert(longest <= (id<=10?4:id<=30?5:6),'long arrow on '+id);
+   assert(legal<arrows.length);
+   if(id>1){
+      assert(arrows.length>=records.at(-1).arrows,'arrow count decreased at '+id);
+      assert(layers>=records.at(-1).dependencyLayers,'depth decreased at '+id);
+   }
  }
  let moves=0;
  for(const a of solutions[id-1]){
@@ -56,16 +77,25 @@ function validate(b){
  }
  assert(cells.every(c=>c===-1));assert.equal(moves,arrows.length);
  const area=mask.replace(/0/g,'').length;
- return {id,name,kind,width:w,height:h,cells:area,arrows:moves,coveredPercent:100,openingMoves:legal,dependencyLayers:layers,bent:bends,twoOrMoreTurns:multi,maxLength:longest,maxStraightSteps:maxStraight};
+ return {id,name,kind,difficulty:difficulty(id),previousId:id>50?id-50:'',width:w,height:h,cells:area,arrows:moves,coveredPercent:100,openingMoves:legal,dependencyLayers:layers,bent:bends,twoOrMoreTurns:multi,maxLength:longest,maxStraightSteps:maxStraight};
 }
-assert.equal(levels.length,250);assert.equal(solutions.length,250);
+assert.equal(levels.length,300);assert.equal(solutions.length,300);
 levels.forEach((b,k)=>{assert.equal(b.id,k+1);records.push(validate(b))});
 const sum=(k,a=records)=>a.reduce((s,b)=>s+b[k],0);
 const mean=(a,k)=>+(sum(k,a)/a.length).toFixed(2);
 const min=k=>Math.min(...records.map(a=>a[k])),max=k=>Math.max(...records.map(a=>a[k]));
-const summary={verified:records.length,distinctMasks:masks.size,openings1:records.filter(v=>v.openingMoves===1).length,openings2:records.filter(v=>v.openingMoves===2).length,minLayers:min('dependencyLayers'),peakLayers:max('dependencyLayers'),arrows:sum('arrows'),cells:sum('cells'),minArrows:min('arrows'),maxArrows:max('arrows'),longest:max('maxLength'),bent:sum('bent'),percentBends:+(sum('bent')/sum('arrows')*100).toFixed(2),doubles:sum('twoOrMoreTurns'),lengths};
+const stats=(start,end)=>{
+ const a=records.slice(start-1,end);
+ const range=k=>[Math.min(...a.map(b=>b[k])),Math.max(...a.map(b=>b[k]))];
+ return {first:start,last:end,arrows:range('arrows'),openingMoves:range('openingMoves'),layers:range('dependencyLayers'),meanArrows:mean(a,'arrows'),meanLayers:mean(a,'dependencyLayers')};
+};
+const summary={verified:records.length,distinctMasks:masks.size,openings1:records.filter(v=>v.openingMoves===1).length,openings2:records.filter(v=>v.openingMoves===2).length,minLayers:min('dependencyLayers'),peakLayers:max('dependencyLayers'),arrows:sum('arrows'),cells:sum('cells'),minArrows:min('arrows'),maxArrows:max('arrows'),longest:max('maxLength'),bent:sum('bent'),percentBends:+(sum('bent')/sum('arrows')*100).toFixed(2),doubles:sum('twoOrMoreTurns'),lengths,
+  originalBoardsUnchanged:250,
+  newArrows:sum('arrows',records.slice(0,50)),
+  newCells:sum('cells',records.slice(0,50)),
+  bands:[...groups.map(([lo,hi])=>stats(lo,hi)),stats(51,300)]};
 console.log(summary);
-for(let i=0;i<250;i+=50){const batch=records.slice(i,i+50);console.log(i+1,i+50,mean(batch,'arrows'),mean(batch,'dependencyLayers'))}
+
 if(process.argv.includes('--report')){
  fs.writeFileSync(__dirname+'/level-report.csv',[Object.keys(records[0]).join(','),...records.map(v=>Object.values(v).join(','))].join('\n')+'\n');
  fs.writeFileSync(__dirname+'/summary.json',JSON.stringify(summary,null,2)+'\n');

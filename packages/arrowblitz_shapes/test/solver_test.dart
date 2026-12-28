@@ -9,15 +9,19 @@ void main() {
   final solutions =
       jsonDecode(File('dev/solutions.json').readAsStringSync()) as List;
 
-  test('Replays the offline solution for each of the 250 levels', () {
-    expect(pack.levels.length, 250);
+  test('Replays the offline solution for each of the 300 levels', () {
+    expect(pack.levels.length, 300);
     expect(() => pack.level(0), throwsRangeError);
-    expect(() => pack.level(251), throwsRangeError);
+    expect(() => pack.level(301), throwsRangeError);
     int total = 0, singles = 0;
     for (final level in pack.levels) {
       final c = ShapeController(level);
       final start = c.moves.length;
-      expect(start, inInclusiveRange(1, 2));
+      if (level.id <= 50) {
+        expect(start, inInclusiveRange(3, 7));
+      } else {
+        expect(start, inInclusiveRange(1, 2));
+      }
       if (start == 1) singles++;
       final blockers =
           Iterable<int>.generate(level.paths.length).where((i) => !c.isFree(i));
@@ -34,7 +38,7 @@ void main() {
       expect(c.requestHint(), false);
       c.dispose();
     }
-    expect(total, 36968);
+    expect(total, 38468);
     expect(singles, 194);
   });
 
@@ -84,7 +88,7 @@ void main() {
   });
 
   test('Hint, reset and transactional restore', () {
-    final c = ShapeController(pack.level(250));
+    final c = ShapeController(pack.level(300));
     expect(c.requestHint(), true);
     expect(c.requestHint(), false);
     c.tryArrow(c.hint!);

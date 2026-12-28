@@ -1,7 +1,7 @@
 name: shape_playground
-description: Standalone inspector for all 250 ArrowBlitz Levels boards.
+description: Standalone inspector for all 300 ArrowBlitz Levels boards.
 publish_to: none
-version: 1.0.0
+version: 2.0.0
 environment:
   sdk: '>=3.5.0 <4.0.0'
 dependencies:

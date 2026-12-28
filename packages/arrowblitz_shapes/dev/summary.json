@@ -1,24 +1,137 @@
 {
-  "verified": 250,
-  "distinctMasks": 250,
+  "verified": 300,
+  "distinctMasks": 300,
   "openings1": 194,
   "openings2": 56,
-  "minLayers": 37,
+  "minLayers": 2,
   "peakLayers": 125,
-  "arrows": 36968,
-  "cells": 144211,
-  "minArrows": 71,
+  "arrows": 38468,
+  "cells": 149342,
+  "minArrows": 8,
   "maxArrows": 253,
   "longest": 7,
-  "bent": 27788,
-  "percentBends": 75.17,
-  "doubles": 10343,
+  "bent": 28582,
+  "percentBends": 74.3,
+  "doubles": 10495,
   "lengths": {
-    "2": 7057,
-    "3": 6036,
-    "4": 10516,
-    "5": 10307,
-    "6": 2974,
+    "2": 7262,
+    "3": 6641,
+    "4": 11076,
+    "5": 10421,
+    "6": 2990,
     "7": 78
-  }
+  },
+  "originalBoardsUnchanged": 250,
+  "newArrows": 1500,
+  "newCells": 5131,
+  "bands": [
+    {
+      "first": 1,
+      "last": 10,
+      "arrows": [
+        8,
+        16
+      ],
+      "openingMoves": [
+        5,
+        6
+      ],
+      "layers": [
+        2,
+        5
+      ],
+      "meanArrows": 11.8,
+      "meanLayers": 3.6
+    },
+    {
+      "first": 11,
+      "last": 20,
+      "arrows": [
+        17,
+        23
+      ],
+      "openingMoves": [
+        5,
+        7
+      ],
+      "layers": [
+        5,
+        8
+      ],
+      "meanArrows": 20,
+      "meanLayers": 6.3
+    },
+    {
+      "first": 21,
+      "last": 30,
+      "arrows": [
+        24,
+        31
+      ],
+      "openingMoves": [
+        5,
+        6
+      ],
+      "layers": [
+        8,
+        12
+      ],
+      "meanArrows": 26.9,
+      "meanLayers": 9.7
+    },
+    {
+      "first": 31,
+      "last": 40,
+      "arrows": [
+        32,
+        42
+      ],
+      "openingMoves": [
+        4,
+        5
+      ],
+      "layers": [
+        12,
+        17
+      ],
+      "meanArrows": 36.8,
+      "meanLayers": 14.2
+    },
+    {
+      "first": 41,
+      "last": 50,
+      "arrows": [
+        44,
+        66
+      ],
+      "openingMoves": [
+        3,
+        4
+      ],
+      "layers": [
+        18,
+        29
+      ],
+      "meanArrows": 54.5,
+      "meanLayers": 22
+    },
+    {
+      "first": 51,
+      "last": 300,
+      "arrows": [
+        71,
+        253
+      ],
+      "openingMoves": [
+        1,
+        2
+      ],
+      "layers": [
+        37,
+        125
+      ],
+      "meanArrows": 147.87,
+      "meanLayers": 72.5
+    }
+  ]
 }

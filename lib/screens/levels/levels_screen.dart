@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants.dart';
 import '../../core/feedback_service.dart';
 import '../../logic/game_providers.dart';
-import '../../logic/generator.dart';
 import '../../models/arrow.dart';
 import '../../models/game_state.dart';
 import '../../models/level.dart';
@@ -17,7 +16,7 @@ import '../home/home_screen.dart';
 import '../result/result_screen.dart';
 
 /// Levels gameplay screen hosting [ArrowBlitzGame] with the precomputed
-/// 250-level [ShapeBoard] and [ShapeController].
+/// 300-level [ShapeBoard] and [ShapeController].
 class LevelsScreen extends ConsumerStatefulWidget {
   const LevelsScreen({super.key});
 
@@ -39,7 +38,7 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
   void initState() {
     super.initState();
     final initialId =
-        ref.read(levelsProvider).levelNumber.clamp(1, LevelGenerator.totalLevels);
+        ref.read(levelsProvider).levelNumber.clamp(1, ShapePack.count);
     final pack = _cachedPack;
     if (pack != null) {
       _initBoardWithPack(pack, initialId);
@@ -55,20 +54,45 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
     super.dispose();
   }
 
-  String _snapshotKey(int levelId) => 'levels/sky-shapes-1/$levelId';
+  String _snapshotKey(int levelId) => 'levels/${ShapePack.version}/$levelId';
+  String _legacySnapshotKey(int previousId) =>
+      'levels/${ShapePack.previousVersion}/$previousId';
 
   void _initBoardWithPack(ShapePack pack, int safeId) {
-    final controller = ShapeController(pack.level(safeId));
+    final shapeLevel = pack.level(safeId);
+    final controller = ShapeController(shapeLevel);
     final prefs = ref.read(sharedPreferencesProvider);
     final raw = prefs.getString(_snapshotKey(safeId));
+    var restored = false;
     if (raw != null) {
       try {
         final decoded = jsonDecode(raw);
         if (decoded is Map<String, dynamic>) {
-          controller.restore(decoded);
+          restored = controller.restore(decoded);
         }
       } catch (_) {
         // Ignore malformed or mismatched snapshots and start fresh.
+      }
+    }
+    // Migrate legacy sky-shapes-1 snapshot for levels 51..300 on demand.
+    if (!restored && shapeLevel.previousId != null) {
+      final oldKey = _legacySnapshotKey(shapeLevel.previousId!);
+      final oldRaw = prefs.getString(oldKey);
+      if (oldRaw != null) {
+        try {
+          final decoded = jsonDecode(oldRaw);
+          if (decoded is Map<String, dynamic>) {
+            final migrated =
+                ShapeSaveMap(ShapePack.previousVersion).snapshot(pack, decoded);
+            if (migrated != null && controller.restore(migrated)) {
+              unawaited(
+                prefs.setString(_snapshotKey(safeId), jsonEncode(migrated)),
+              );
+            }
+          }
+        } catch (_) {
+          // Preserve old raw backup and open a clean board.
+        }
       }
     }
     _board?.dispose();
@@ -79,7 +103,7 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
   }
 
   Future<void> _loadBoard(int levelId) async {
-    final safeId = levelId.clamp(1, LevelGenerator.totalLevels);
+    final safeId = levelId.clamp(1, ShapePack.count);
     final cached = _cachedPack;
     if (cached != null) {
       setState(() {
@@ -96,7 +120,7 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
       _cachedPack = pack;
       if (!mounted) return;
       final currentId =
-          ref.read(levelsProvider).levelNumber.clamp(1, LevelGenerator.totalLevels);
+          ref.read(levelsProvider).levelNumber.clamp(1, ShapePack.count);
       if (currentId != safeId) return;
 
       setState(() {
@@ -182,7 +206,7 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
         _clearSnapshot(levelNum);
       }
       final nextLevel = isWin
-          ? (levelNum < LevelGenerator.totalLevels ? levelNum + 1 : levelNum)
+          ? (levelNum < ShapePack.count ? levelNum + 1 : levelNum)
           : levelNum;
 
       Navigator.of(context).pushReplacement(
@@ -194,7 +218,7 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
             bestScore: ref.read(progressProvider).unlockedLevel,
             previewLevel: preview,
             onPrimaryAction: (resultContext, resultRef) {
-              if (isWin && levelNum >= LevelGenerator.totalLevels) {
+              if (isWin && levelNum >= ShapePack.count) {
                 Navigator.of(resultContext).popUntil((r) => r.isFirst);
                 return;
               }
@@ -353,7 +377,7 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
             arrows: board.remaining,
             lives: gameState.lives,
             maxLives: LevelsController.maxLives,
-            difficulty: gameState.difficulty,
+            difficulty: board.level.difficulty,
             hints: gameState.hintsRemaining,
             onBack: () => Navigator.of(context).pop(),
             onSettings: () => _showSettings(context),

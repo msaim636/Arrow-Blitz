@@ -11,6 +11,7 @@ import 'screens/home/home_screen.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
+  await migrateLevelsProgress(prefs);
 
   runApp(
     ProviderScope(

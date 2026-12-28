@@ -62,7 +62,8 @@ class _PlaygroundState extends State<Playground> {
                     query.isEmpty ||
                     b.id.toString().startsWith(query) ||
                     b.name.toLowerCase().contains(query) ||
-                    b.kind.toLowerCase().startsWith(query))
+                    b.kind.toLowerCase().startsWith(query) ||
+                    b.difficulty.toLowerCase().startsWith(query))
                 .toList();
             return AlertDialog(
                 title: const Text('Choose a level'),
@@ -87,7 +88,7 @@ class _PlaygroundState extends State<Playground> {
                                       leading: Text('${b.id}'),
                                       title: Text(b.name),
                                       subtitle: Text(
-                                          '${b.kind} • ${b.paths.length} arrows'),
+                                          '${b.difficulty} • ${b.paths.length} arrows'),
                                       selected: b.id == board.level.id,
                                       onTap: () => Navigator.pop(context, b.id),
                                     );
@@ -109,7 +110,7 @@ class _PlaygroundState extends State<Playground> {
         builder: (context) => AlertDialog(
               title: Text(board.level.name),
               content: const Text(
-                  'Tap any part of an arrow. Its head needs a clear line to the edge, even across a gap. A blocked tap costs one heart. Pinch to zoom and drag to pan. Tap Back to choose any of the 250 levels.'),
+                  'Tap any part of an arrow. Its head needs a clear line to the edge, even across a gap. A blocked tap costs one heart. Pinch to zoom and drag to pan. Tap Back to choose any of the 300 levels.'),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(context),
@@ -151,6 +152,7 @@ class _PlaygroundState extends State<Playground> {
   @override
   Widget build(BuildContext context) {
     final id = board.level.id;
+    final isLast = id == widget.pack.levels.length;
     return Scaffold(
         body: ListenableBuilder(
             listenable: board,
@@ -165,7 +167,7 @@ class _PlaygroundState extends State<Playground> {
                 level: id,
                 arrows: board.remaining,
                 lives: lives,
-                difficulty: 'Expert',
+                difficulty: board.level.difficulty,
                 hints: hints,
                 onBack: choose,
                 onSettings: settings,
@@ -205,8 +207,8 @@ class _PlaygroundState extends State<Playground> {
                                   const SizedBox(height: 14),
                                   FilledButton(
                                       onPressed: () =>
-                                          open(id == 250 ? 1 : id + 1),
-                                      child: Text(id == 250
+                                          open(isLast ? 1 : id + 1),
+                                      child: Text(isLast
                                           ? 'Back to Level 1'
                                           : 'Next level')),
                                   TextButton(

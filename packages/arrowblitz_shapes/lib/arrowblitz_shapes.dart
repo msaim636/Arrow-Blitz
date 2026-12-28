@@ -7,3 +7,4 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 part 'src/engine.dart';
 part 'src/board.dart';
+part 'src/progress.dart';

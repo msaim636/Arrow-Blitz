@@ -64,17 +64,19 @@ void main() {
     c.dispose();
   });
 
-  testWidgets('Existing Sky UI and all 250 levels fit a narrow viewport',
+  testWidgets('Existing Sky UI and all 300 levels fit a narrow viewport',
       (t) async {
     final pack = (await t.runAsync(ShapePack.load))!;
     await t.binding.setSurfaceSize(const Size(340, 660));
     addTearDown(() => t.binding.setSurfaceSize(null));
-    for (final id in [1, 54, 157, 249, 250]) {
+    for (final id in [1, 20, 21, 30, 31, 49, 50, 51, 104, 207, 250, 251, 299, 300]) {
       await t.pumpWidget(MaterialApp(
           home: Playground(key: ValueKey(id), pack: pack, start: id)));
       await settle(t);
       expect(find.byType(ArrowBlitzGame), findsOneWidget);
       expect(find.text(pack.level(id).name), findsOneWidget);
+      expect(t.widget<ArrowBlitzGame>(find.byType(ArrowBlitzGame)).difficulty,
+          pack.level(id).difficulty);
       expect(t.takeException(), isNull);
     }
     final c = t.widget<ShapeBoard>(find.byType(ShapeBoard)).controller;
@@ -93,6 +95,33 @@ void main() {
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());
       ctrl.dispose();
+    }
+  });
+
+  testWidgets('Crosses each new boundary and stops at the last board', (t) async {
+    final pack = (await t.runAsync(ShapePack.load))!;
+    for (final id in [20, 30, 50, 250, 299, 300]) {
+      await t.pumpWidget(MaterialApp(
+          home: Playground(key: ValueKey(id), pack: pack, start: id)));
+      await settle(t);
+      final c = t.widget<ShapeBoard>(find.byType(ShapeBoard)).controller;
+      while (!c.cleared) {
+        c.tryArrow(c.moves.first);
+      }
+      await settle(t);
+      expect(find.text('Level $id cleared!'), findsOneWidget);
+      if (id == 300) {
+        expect(find.text('Next level'), findsNothing);
+        expect(find.text('Back to Level 1'), findsOneWidget);
+      } else {
+        await t.tap(find.text('Next level'));
+        await settle(t);
+        final next = t.widget<ShapeBoard>(find.byType(ShapeBoard)).controller;
+        expect(next.level.id, id + 1);
+        expect(next.remaining, pack.level(id + 1).paths.length);
+      }
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
     }
   });
 }

@@ -1,9 +1,9 @@
+import 'package:arrowblitz_shapes/arrowblitz_shapes.dart';
 import 'package:arrowblitz_ui/arrowblitz_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../logic/game_providers.dart';
-import '../../logic/generator.dart';
 import '../levels/level_select_screen.dart';
 import '../rapid/rapid_screen.dart';
 import '../tutorial/tutorial_screen.dart';
@@ -69,18 +69,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           onLevels: () => _openLevels(progress),
           onRapid: _openRapid,
           rapidBest: progress.rapidBestScore,
-          totalLevels: LevelGenerator.totalLevels,
-          unlockedLevels:
-              progress.unlockedLevel.clamp(0, LevelGenerator.totalLevels),
+          totalLevels: ShapePack.count,
+          unlockedLevels: progress.unlockedLevel.clamp(0, ShapePack.count),
           rapidSeconds: RapidController.initialSeconds,
           night: settings.darkMode,
         ),
         profileBuilder: (context, goHome) => ArrowBlitzMe(
           onBack: goHome,
           playerName: 'Player',
-          currentLevel:
-              progress.unlockedLevel.clamp(1, LevelGenerator.totalLevels),
-          totalLevels: LevelGenerator.totalLevels,
+          currentLevel: progress.unlockedLevel.clamp(1, ShapePack.count),
+          totalLevels: ShapePack.count,
           rapidBest: progress.rapidBestScore,
           sound: settings.soundEnabled,
           vibration: settings.vibrationEnabled,

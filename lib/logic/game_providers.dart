@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:arrowblitz_shapes/arrowblitz_shapes.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -8,17 +9,50 @@ import '../models/arrow.dart';
 import '../models/game_state.dart';
 import 'generator.dart';
 import 'path_check.dart';
-import 'patterns.dart';
 
 class StorageKeys {
   StorageKeys._();
 
   static const String unlockedLevel = 'unlocked_level';
+  static const String levelsPackVersion = 'levels_pack_version';
+  static const String levelsBackupUnlockedLevel =
+      'levels_backup_sky_shapes_1/unlocked_level';
   static const String rapidBestScore = 'rapid_best_score';
   static const String tutorialCompleted = 'tutorial_completed';
   static const String soundEnabled = 'sound_enabled';
   static const String vibrationEnabled = 'vibration_enabled';
   static const String darkMode = 'dark_mode';
+}
+
+/// One-time migration from `sky-shapes-1` (250 levels) to `sky-shapes-2`
+/// (300 levels: 50 new intro boards at 1..50, old 1..250 shifted to 51..300).
+/// Never modifies Rapid Fire data, settings, or fresh/untouched installs.
+Future<void> migrateLevelsProgress(SharedPreferences prefs) async {
+  final storedVersion = prefs.getString(StorageKeys.levelsPackVersion);
+  if (storedVersion == ShapePack.version) return;
+
+  final oldUnlocked = prefs.getInt(StorageKeys.unlockedLevel);
+  final hasOldSnapshots =
+      prefs.getKeys().any((k) => k.startsWith('levels/sky-shapes-1/'));
+  final hasRealHistory =
+      storedVersion == ShapePack.previousVersion ||
+      hasOldSnapshots ||
+      (oldUnlocked != null && oldUnlocked > 1);
+
+  if (!hasRealHistory) {
+    await prefs.setString(StorageKeys.levelsPackVersion, ShapePack.version);
+    return;
+  }
+
+  final map = ShapeSaveMap(ShapePack.previousVersion);
+  if (oldUnlocked != null) {
+    // Preserve backup of the old namespace before remapping.
+    await prefs.setInt(StorageKeys.levelsBackupUnlockedLevel, oldUnlocked);
+    if (oldUnlocked >= 1 && oldUnlocked <= ShapePack.previousCount) {
+      await prefs.setInt(StorageKeys.unlockedLevel, map.level(oldUnlocked));
+    }
+  }
+  await prefs.setString(StorageKeys.levelsPackVersion, ShapePack.version);
 }
 
 /// Overridden in `main.dart` and tests with an initialized [SharedPreferences].
@@ -133,7 +167,7 @@ class ProgressController extends Notifier<ProgressState> {
 
   Future<void> unlockNextLevel(int completedLevel) async {
     final next = math.min(
-      LevelGenerator.totalLevels,
+      ShapePack.count,
       completedLevel + 1,
     );
     if (next > state.unlockedLevel) {
@@ -173,17 +207,24 @@ class LevelsController extends Notifier<GameState> {
     return _createSyncLevelState(unlocked);
   }
 
+  static String _campaignDifficulty(int levelNumber) {
+    if (levelNumber <= 20) return 'Easy';
+    if (levelNumber <= 30) return 'Normal';
+    if (levelNumber <= ShapePack.introCount) return 'Intermediate';
+    return 'Expert';
+  }
+
   GameState _createSyncLevelState(int levelNumber) {
-    final safeLevel = levelNumber.clamp(1, LevelGenerator.totalLevels);
-    final spec = mixedPatternForLevel(safeLevel);
-    final level = LevelGenerator.generateForLevel(safeLevel);
+    final safeLevel = levelNumber.clamp(1, ShapePack.count);
+    final generatorLevel = safeLevel.clamp(1, LevelGenerator.totalLevels);
+    final level = LevelGenerator.generateForLevel(generatorLevel);
     return GameState(
       mode: GameMode.levels,
       lives: maxLives,
       timeSeconds: 0,
       boardCount: 0,
       levelNumber: safeLevel,
-      difficulty: spec.difficulty,
+      difficulty: _campaignDifficulty(safeLevel),
       hintsRemaining: initialHints,
       showGridLines: false,
       level: level,
@@ -191,10 +232,10 @@ class LevelsController extends Notifier<GameState> {
     );
   }
 
-  /// Starts [levelNumber] with a full-grid puzzle.
+  /// Starts [levelNumber] with a campaign puzzle (1..300).
   void startLevel(int levelNumber) {
     _autoExitTimer?.cancel();
-    final safeLevel = levelNumber.clamp(1, LevelGenerator.totalLevels);
+    final safeLevel = levelNumber.clamp(1, ShapePack.count);
     state = _createSyncLevelState(safeLevel);
   }
 

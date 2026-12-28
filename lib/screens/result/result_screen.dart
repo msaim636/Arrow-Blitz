@@ -1,12 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:arrowblitz_shapes/arrowblitz_shapes.dart';
 import 'package:arrowblitz_ui/arrowblitz_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/feedback_service.dart';
 import '../../logic/game_providers.dart';
-import '../../logic/generator.dart';
 import '../../models/game_state.dart';
 import '../../models/level.dart';
 import '../../widgets/board_painter.dart';
@@ -66,7 +66,7 @@ class ResultScreen extends ConsumerWidget {
 
   Widget _buildLevelCompleteScreen(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isFinalLevel = score >= LevelGenerator.totalLevels;
+    final isFinalLevel = score >= ShapePack.count;
     void returnHome() =>
         Navigator.of(context).popUntil((route) => route.isFirst);
 
