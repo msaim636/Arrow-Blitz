@@ -39,6 +39,7 @@ class _ShapeGeometry {
     stemLengths = List<double>.filled(count, 0);
     for (var k = 0; k < count; k++) {
       final a = level.paths[k];
+      if (a.length < 2) continue;
       final step = a.last - a[a.length - 2];
       final dir = Offset(
         step.abs() == 1 ? step.toDouble() : 0,
@@ -259,6 +260,7 @@ class _ShapeBoardState extends State<ShapeBoard>
     if (k == null) return;
     final hit = model.contact(k);
     final path = model.level.paths[k];
+    if (path.length < 2) return;
     final p0 = path.last, w = model.level.w;
     final d = p0 - path[path.length - 2];
     final steps = d == 1

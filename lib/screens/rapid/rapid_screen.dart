@@ -41,14 +41,18 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
     _boardKeySeed = seed;
     final level = gameState.initialLevel ?? gameState.level;
     final paths = <List<int>>[];
+    final mappedArrows = <Arrow>[];
     final colors = <int, Color>{};
     for (var i = 0; i < level.arrows.length; i++) {
       final arrow = level.arrows[i];
+      if (arrow.cells.length < 2) continue;
+      final pathIndex = paths.length;
       paths.add([
         for (final c in arrow.cells) c.row * level.columns + c.col,
       ]);
+      mappedArrows.add(arrow);
       if (arrow.isBonus) {
-        colors[i] = Color(arrow.colorValue);
+        colors[pathIndex] = Color(arrow.colorValue);
       }
     }
     _board?.dispose();
@@ -60,7 +64,7 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
         paths: paths,
       ),
     );
-    _boardArrows = level.arrows;
+    _boardArrows = mappedArrows;
     _bonusColors = colors;
   }
 

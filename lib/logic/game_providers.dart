@@ -412,7 +412,7 @@ class RapidController extends Notifier<GameState> {
   }) {
     final cols = _rapidColumnsForBoard(boardCount);
     final rows = (cols * 1.45).round();
-    final level = LevelGenerator.generate(
+    final generated = LevelGenerator.generate(
       rows: rows,
       columns: cols,
       seed: seed,
@@ -421,6 +421,12 @@ class RapidController extends Notifier<GameState> {
       includeBonusArrows: true,
       complexityLevel: 80 + boardCount * 25,
     );
+    // Keep only arrows with >= 2 cells so ShapeBoard has unambiguous direction.
+    final validArrows =
+        generated.arrows.where((a) => a.cells.length >= 2).toList();
+    final level = validArrows.length == generated.arrows.length
+        ? generated
+        : generated.copyWith(arrows: validArrows);
     return GameState(
       mode: GameMode.rapid,
       lives: 0,

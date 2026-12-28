@@ -153,6 +153,7 @@ class ShapeController extends ChangeNotifier {
   ShapeContact? contact(int k) {
     if (!active(k)) return null;
     final a = level.paths[k], w = level.w, h = level.h;
+    if (a.length < 2) return null;
     final d = a.last - a[a.length - 2];
     final dx = d.abs() == 1 ? d : 0, dy = d ~/ w;
     var x = a.last % w + dx, y = a.last ~/ w + dy;
