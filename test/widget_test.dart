@@ -20,7 +20,7 @@ void main() {
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
         ],
-        child: const ArrowBlitzApp(),
+        child: const ArrowBlitzApp(skipSplash: true),
       ),
     );
     await tester.pumpAndSettle();
@@ -54,7 +54,7 @@ void main() {
         child: Builder(
           builder: (context) {
             container = ProviderScope.containerOf(context);
-            return const ArrowBlitzApp();
+            return const ArrowBlitzApp(skipSplash: true);
           },
         ),
       ),
@@ -107,7 +107,7 @@ void main() {
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
         ],
-        child: const ArrowBlitzApp(),
+        child: const ArrowBlitzApp(skipSplash: true),
       ),
     );
     await tester.pumpAndSettle();
