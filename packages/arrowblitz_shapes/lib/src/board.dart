@@ -604,7 +604,6 @@ class _RestPainter extends _Layer {
     if (size.isEmpty) return;
     final b = model.level;
     start(c, size);
-    paths.backdrop.draw(c, night: night);
     if (!entry) {
       final dots = Paint()
         ..color = night ? const Color(0xff36547d) : const Color(0xffbed0e8);

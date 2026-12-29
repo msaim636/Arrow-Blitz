@@ -671,13 +671,11 @@ class ArrowBlitzFlameGame extends FlameGame {
     if (_entry) {
       canvas.translate(fit.origin.dx, fit.origin.dy);
       canvas.scale(fit.cell);
-      _paths.backdrop.draw(canvas, night: _night);
       _renderEntry(canvas);
     } else {
       if (_staticDirty) _refreshBatches();
       canvas.translate(fit.origin.dx, fit.origin.dy);
       canvas.scale(fit.cell);
-      _paths.backdrop.draw(canvas, night: _night);
       for (final batch in _batches) {
         if (batch != null) canvas.drawPicture(batch);
       }
@@ -940,7 +938,6 @@ class _ArrowPathsCache {
   _ArrowPathsCache(this.level)
     : _still = List<_ArrowGeo?>.filled(level.paths.length, null);
   final ShapeLevel level;
-  late final backdrop = ShapeBackdrop(level);
   final List<_ArrowGeo?> _still;
   int builds = 0;
 
