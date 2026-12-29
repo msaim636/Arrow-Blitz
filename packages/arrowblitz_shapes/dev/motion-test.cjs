@@ -3,7 +3,7 @@
 'use strict';
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
 const root=__dirname+'/../';
-const page=fs.readFileSync(root+'../preview/ArrowBlitz-Motion-Play.html','utf8');
+const page=fs.readFileSync(root+'../../preview/ArrowBlitz-Sky-300-Play.html','utf8');
 const script=page.split('<script>')[1].split('</script>')[0];
 const harness=fs.readFileSync(__dirname+'/preview-test.cjs','utf8');
 const stubs=harness.slice(harness.indexOf('const fakeContext'),harness.indexOf('vm.runInContext(script'));
@@ -40,27 +40,31 @@ for(const [id,bytes] of Object.entries(audioFiles)){
  let peak=0;for(let j=44;j<f.length;j+=2)peak=Math.max(peak,Math.abs(f.readInt16LE(j)));
  assert(peak<30000&&peak>8000);
 }
-unlockSound();openLevel(1,true);assert(locked);assert.equal(entry,0);
-select(0);assert.equal(s.lives,3);step(160);
-assert(entry>0&&entry<1);assert(!out || out<0);step(420);assert(!locked);
+unlockSound();openLevel(1,true);assert.equal(entry,0);
+step(160);assert(entry>0&&entry<1);step(420);assert(!locked);
 assert.equal(entry,1);assert.deepEqual(events,['entry']);
-select(9);waitEnd();select(3);waitEnd();assert.equal(s.left,8);
-let hit=contact(2),move=trip(b,b.arrows[2],hit);
-assert.equal(hit.steps,3);assert.equal(hit.owner,1);
-const start=now;select(2);select(2);
-step(move.at-1);assert(travel>0&&travel<hit.travel);assert(!s.red.has(2));
-assert.equal(events.at(-1),'slide');step(1);
-assert.equal(travel,hit.travel);assert(s.red.has(2));assert.equal(events.at(-1),'impact');
+openLevel(2,true);step(30);select(1);select(3);assert.equal(entry,1);
+assert.equal(s.left,4);assert.equal(flights.size,2);
+select(1);assert.equal(s.left,4);waitEnd();
+openLevel(3,true);waitEnd();
+const badId=b.arrows.findIndex((a,i)=>contact(i)?.steps===1);
+assert(badId>=0);
+let hit=contact(badId),move=trip(b,b.arrows[badId],hit);
+assert.equal(hit.steps,1);assert(free(hit.owner));
+select(badId);select(badId);
+step(move.at-1);assert(travel>0&&travel<hit.travel);assert(!s.red.has(badId));
+step(1);assert.equal(travel,hit.travel);assert(s.red.has(badId));assert.equal(events.at(-1),'impact');
 step(64);assert.equal(travel,hit.travel);assert.equal(s.lives,3);
 step(move.back/2);assert(Math.abs(travel-hit.travel/4)<1e-7);
 step(move.back/2);assert(!locked);assert.equal(s.lives,2);assert.equal(travel,0);
-assert(s.red.has(2));assert.equal(s.left,8);assert.equal(events.filter(e=>e==='impact').length,1);
-select(1);waitEnd();assert(free(2)&&s.red.has(2));select(2);waitEnd();assert(!s.red.has(2));
-for(const k of [4,7,8,0,6,5]){assert(free(k));select(k);waitEnd()}
-assert.equal(s.left,0);assert.equal(events.at(-1),'clear');
+assert(s.red.has(badId));assert.equal(s.left,10);assert.equal(events.filter(e=>e==='impact').length,1);
+for(const k of b.guide){assert(free(k));select(k);}
+assert.equal(s.left,1);waitEnd();assert.equal(s.left,0);assert.equal(events.at(-1),'clear');
 assert.equal(events.length,audioLog.length);
+openLevel(3,true);waitEnd();select(badId);select(b.guide[0]);select(b.guide[1]);waitEnd();
+assert.equal(s.lives,2);assert.equal(s.left,9);
 const before=audioLog.length;
-sound.onclick();openLevel(1,true);waitEnd();select(2);step(40);openLevel(2,true);waitEnd();
+sound.onclick();openLevel(3,true);waitEnd();select(badId);step(40);openLevel(4,true);waitEnd();
 assert.equal(audioLog.length,before);assert.equal(s.lives,3);
 openLevel(1);assert.equal(s.red.size,0);assert.equal(s.lives,3);assert(!locked);
 sound.onclick();assert.equal(audioLog.length,before+1);

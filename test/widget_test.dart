@@ -1,3 +1,4 @@
+import 'package:arrow_blitz/game/flame_board_view.dart';
 import 'package:arrow_blitz/logic/game_providers.dart';
 import 'package:arrow_blitz/main.dart';
 import 'package:arrowblitz_shapes/arrowblitz_shapes.dart';
@@ -76,7 +77,7 @@ void main() {
     );
     await tester.pump();
     expect(find.byType(ArrowBlitzGame), findsOneWidget);
-    expect(find.byType(ShapeBoard), findsOneWidget);
+    expect(find.byType(FlameBoardView), findsOneWidget);
     expect(find.textContaining('Level 1'), findsWidgets);
 
     // Trigger 3 wrong taps to reach Game Over.
@@ -129,6 +130,6 @@ void main() {
     await tester.pump();
 
     expect(find.byType(ArrowBlitzGame), findsOneWidget);
-    expect(find.byType(ShapeBoard), findsOneWidget);
+    expect(find.byType(FlameBoardView), findsOneWidget);
   });
 }

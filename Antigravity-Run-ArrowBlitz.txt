@@ -1,0 +1,33 @@
+Open this ArrowBlitz project and run it on my Android phone. Work from the root that contains pubspec.yaml, lib/main.dart, lib/game/ and packages/. This is my own existing game. Please do the work in the project and report actual command results.
+
+Both live boards already use Flame 1.38.2. Keep the current FlameBoardView, ArrowBlitzFlameGame, ShapeController, generated Rapid boards, Flutter menus, artwork, zoom, hints, saved progress, sounds, scoring and all 300 campaign levels. The optional Rapid pack is separate from the live generated mode. Keep it intact. Do not start a second migration, replace the project, regenerate levels, change my application ID or signing setup, install a new launcher, clear app data or uninstall my old game. If installation would require data loss or a signature change, stop that step and report the conflict.
+
+1. Verify the SDK, the root folder and the physical Android device.
+   flutter --version
+   flutter doctor -v
+   flutter devices
+
+The verified source toolchain is Flutter 3.47.3 with Dart 3.13.3. Prefer the project's compatible Flutter SDK. Use the checked-in pubspec.lock and local packages. Keep the source ZIP untouched. If machine paths are missing, regenerate only local SDK settings. Avoid blanket upgrades and flutter create.
+
+2. Execute these from the project root.
+   flutter pub get
+   flutter analyze
+   flutter test --reporter expanded
+   flutter test tool/board_benchmark_test.dart --reporter expanded
+
+Also run flutter pub get and flutter test inside packages/arrowblitz_shapes and packages/arrowblitz_rapid, then return to the root. If a check fails, reproduce the failure, fix its cause with a minimal diff, and repeat the affected checks. Preserve test assertions.
+
+3. Run the real game. Replace ANDROID_DEVICE_ID with the connected phone ID.
+   flutter run --profile -d ANDROID_DEVICE_ID
+
+Use Flutter DevTools Performance to check actual frame timings on the device. Test a fresh board, a busy board such as Level 286 using a separate test profile if needed, rapid sequences of valid taps, taps on cleared cells, a blocked tap and last heart, hint from idle, last-arrow win, retry, zoom/pan, day/night, pause mid-slide, background/return, and closing then reopening a partially played level. In Rapid Fire check the 60-second start, bonus +10, penalty -10, released red arrows, time carry-over and at least one board transition. Do not unlock levels or rewrite my real save to test this. Verify the sound and vibration settings on a physical phone. Check repeated idle and active cycles for leaks.
+
+Report the device and active refresh rate, UI/raster frame times, slow-frame counts, and any remaining hitch. The frame budget is 1000 divided by refresh rate in milliseconds. The source benchmark only measures CPU command recording. Do not use it to infer phone FPS. If no phone is attached, do the remaining checks and build anyway. Say which device checks are pending.
+
+4. Build local APKs for testing.
+   flutter build apk --release --split-per-abi
+
+Print the actual output paths and sizes under build/app/outputs/flutter-apk/. Tell me which file matches my phone. The supplied release configuration uses a local debug key for testing. Do not publish, distribute or change signing. If authorized installation can proceed with the existing app signature, run the release game on the connected device.
+   flutter run --release -d ANDROID_DEVICE_ID
+
+Return a short summary in Roman Urdu. Include the test results, measured device performance if available, changed files, APK path and any exact error that remains. Never claim a device run or a successful build unless you observed it.

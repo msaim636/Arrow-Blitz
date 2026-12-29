@@ -123,8 +123,9 @@ class RapidRound extends ChangeNotifier {
       _score++;
       _deal();
     }
-    if (result == RapidMove.cleared || result == RapidMove.removed)
+    if (result == RapidMove.cleared || result == RapidMove.removed) {
       notifyListeners();
+    }
     return result;
   }
 

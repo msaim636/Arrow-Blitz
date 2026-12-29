@@ -7,7 +7,7 @@ class ShapeSaveMap {
 
   ShapeSaveMap(this.sourceVersion) {
     if (sourceVersion != ShapePack.previousVersion &&
-        sourceVersion != ShapePack.earlier300 &&
+        !ShapePack.previous300.contains(sourceVersion) &&
         sourceVersion != ShapePack.version) {
       throw FormatException('Unknown Levels version $sourceVersion');
     }
@@ -46,10 +46,8 @@ class ShapeSaveMap {
         raw > (isPrevious ? ShapePack.previousCount : ShapePack.count)) {
       return null;
     }
-    // Only the first 50 layouts changed between the two 300-board editions.
-    if (sourceVersion == ShapePack.earlier300 && raw <= ShapePack.introCount) {
-      return null;
-    }
+    // A slot number can survive a board change. Arrow indexes cannot.
+    if (sourceVersion != ShapePack.version) return null;
     final target = level(raw);
     final board = ShapeController(pack.level(target));
     try {

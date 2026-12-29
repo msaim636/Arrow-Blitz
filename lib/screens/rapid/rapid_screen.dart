@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants.dart';
 import '../../core/feedback_service.dart';
+import '../../game/arrow_blitz_flame.dart';
+import '../../game/flame_board_view.dart';
 import '../../logic/game_providers.dart';
 import '../../models/arrow.dart';
 import '../../models/game_state.dart';
@@ -23,23 +25,40 @@ class RapidScreen extends ConsumerStatefulWidget {
   ConsumerState<RapidScreen> createState() => _RapidScreenState();
 }
 
-class _RapidScreenState extends ConsumerState<RapidScreen>
-    with TickerProviderStateMixin {
-  final GlobalKey _stackKey = GlobalKey();
-  final List<_FloatingDelta> _deltas = [];
+class _RapidScreenState extends ConsumerState<RapidScreen> {
+  late final AppLifecycleListener _lifecycle;
   bool _navigatedToResult = false;
+  bool _exiting = false;
   Timer? _transitionTimer;
 
   ShapeController? _board;
-  int _boardKeySeed = -1;
+  ArrowBlitzFlameGame? _flameGame;
+  Object? _boardIdentity;
   List<Arrow> _boardArrows = const [];
   Map<int, Color> _bonusColors = const {};
 
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onInactive: _pauseForBackground,
+      onHide: _pauseForBackground,
+      onPause: _pauseForBackground,
+    );
+  }
+
+  void _pauseForBackground() {
+    if (!mounted || _exiting || _navigatedToResult) return;
+    final state = ref.read(rapidProvider);
+    if (!state.isGameOver && !state.isPaused) {
+      ref.read(rapidProvider.notifier).togglePause();
+    }
+  }
+
   void _ensureBoard(GameState gameState) {
-    final seed = gameState.boardCount * 100000 + gameState.levelNumber;
-    if (_board != null && _boardKeySeed == seed) return;
-    _boardKeySeed = seed;
-    final level = gameState.initialLevel ?? gameState.level;
+    final level = gameState.initialLevel;
+    if (level == null || identical(_boardIdentity, level)) return;
+    _boardIdentity = level;
     final paths = <List<int>>[];
     final mappedArrows = <Arrow>[];
     final colors = <int, Color>{};
@@ -47,9 +66,7 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
       final arrow = level.arrows[i];
       if (arrow.cells.length < 2) continue;
       final pathIndex = paths.length;
-      paths.add([
-        for (final c in arrow.cells) c.row * level.columns + c.col,
-      ]);
+      paths.add([for (final c in arrow.cells) c.row * level.columns + c.col]);
       mappedArrows.add(arrow);
       if (arrow.isBonus) {
         colors[pathIndex] = Color(arrow.colorValue);
@@ -70,43 +87,17 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _transitionTimer?.cancel();
     _board?.dispose();
-    for (final d in _deltas) {
-      d.controller.dispose();
-    }
     super.dispose();
   }
 
   void _spawnDelta(String text, Color color, Offset globalPosition) {
-    final box = _stackKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null) return;
-    final local = box.globalToLocal(globalPosition);
-
-    final controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 700),
-    );
-    final entry = _FloatingDelta(
-      text: text,
-      color: color,
-      origin: local,
-      controller: controller,
-    );
-    setState(() {
-      _deltas.add(entry);
-    });
-
-    controller.addStatusListener((status) {
-      if (status == AnimationStatus.completed && mounted) {
-        setState(() {
-          _deltas.remove(entry);
-        });
-        controller.dispose();
-      }
-    });
-
-    controller.forward();
+    final game = _flameGame;
+    if (game == null || !game.isAttached) return;
+    final local = game.renderBox.globalToLocal(globalPosition);
+    game.spawnPopup(text, color, local);
   }
 
   void _scheduleGameOver(GameState gameState) {
@@ -114,7 +105,9 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
     _navigatedToResult = true;
 
     _transitionTimer = Timer(const Duration(milliseconds: 300), () {
-      if (!mounted) return;
+      if (!mounted || _exiting || ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
       final bestScore = ref.read(progressProvider).rapidBestScore;
 
       Navigator.of(context).pushReplacement(
@@ -127,9 +120,7 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
             onPrimaryAction: (resultContext, resultRef) {
               resultRef.read(rapidProvider.notifier).startRapid();
               Navigator.of(resultContext).pushReplacement(
-                MaterialPageRoute<void>(
-                  builder: (_) => const RapidScreen(),
-                ),
+                MaterialPageRoute<void>(builder: (_) => const RapidScreen()),
               );
             },
           ),
@@ -140,9 +131,20 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
 
   @override
   Widget build(BuildContext context) {
-    final gameState = ref.watch(rapidProvider);
-    _ensureBoard(gameState);
-    final board = _board!;
+    // Only the initial level identity changes on actual board swaps.
+    // Ordinary taps, timer updates and bonuses leave the game widget intact.
+    final gameState = ref.watch(
+      rapidProvider.select(
+        (s) => (
+          isPaused: s.isPaused,
+          isGameOver: s.isGameOver,
+          initialLevel: s.initialLevel,
+          isLoading: s.isLoading,
+        ),
+      ),
+    );
+    _ensureBoard(ref.read(rapidProvider));
+    final board = _board;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final boardColor = isDark ? AppColors.darkSurface : Colors.white;
 
@@ -155,12 +157,13 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) {
+          _exiting = true;
+          _transitionTimer?.cancel();
           ref.read(rapidProvider.notifier).stopTimer();
         }
       },
       child: Scaffold(
         body: Stack(
-          key: _stackKey,
           fit: StackFit.expand,
           children: [
             // Cached sky backdrop matching ArrowBlitzGame
@@ -198,7 +201,7 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
                           ),
                           excludeFromSemantics: true,
                           fit: BoxFit.fill,
-                          filterQuality: FilterQuality.high,
+                          filterQuality: FilterQuality.medium,
                         ),
                       ),
                       if (isDark) const ColoredBox(color: Color(0xb4082050)),
@@ -219,6 +222,8 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
                           icon: Icons.arrow_back_ios_new_rounded,
                           tooltip: 'Back',
                           onTap: () {
+                            if (_exiting) return;
+                            _exiting = true;
                             ref.read(feedbackProvider).onButtonTap();
                             ref.read(rapidProvider.notifier).stopTimer();
                             Navigator.of(context).pop();
@@ -234,9 +239,19 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
                               horizontal: 14,
                               vertical: 6,
                             ),
-                            child: TimerBar(
-                              timeSeconds: gameState.timeSeconds,
-                              boardCount: gameState.boardCount,
+                            child: Consumer(
+                              builder: (context, ref, _) {
+                                final timeSeconds = ref.watch(
+                                  rapidProvider.select((s) => s.timeSeconds),
+                                );
+                                final boardCount = ref.watch(
+                                  rapidProvider.select((s) => s.boardCount),
+                                );
+                                return TimerBar(
+                                  timeSeconds: timeSeconds,
+                                  boardCount: boardCount,
+                                );
+                              },
                             ),
                           ),
                         ),
@@ -266,87 +281,114 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
                           borderRadius: BorderRadius.circular(20),
                           child: Padding(
                             padding: const EdgeInsets.all(6),
-                            child: Center(
-                              child: gameState.isPaused
-                                  ? Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          'Paused',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .headlineMedium,
-                                        ),
-                                        const SizedBox(height: 16),
-                                        FilledButton(
-                                          onPressed: () {
-                                            ref
-                                                .read(feedbackProvider)
-                                                .onButtonTap();
-                                            ref
-                                                .read(rapidProvider.notifier)
-                                                .togglePause();
-                                          },
-                                          style: FilledButton.styleFrom(
-                                            backgroundColor:
-                                                const Color(0xff0879e8),
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 32,
-                                              vertical: 14,
-                                            ),
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(24),
-                                            ),
-                                          ),
-                                          child: const Text('Resume'),
-                                        ),
-                                      ],
-                                    )
-                                  : ShapeBoard(
-                                      key: ObjectKey(board),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (board != null)
+                                  RepaintBoundary(
+                                    child: FlameBoardView(
+                                    controller: board,
+                                    game: _flameGame ??= ArrowBlitzFlameGame(
                                       controller: board,
                                       night: isDark,
-                                      enabled: !gameState.isPaused &&
-                                          !gameState.isGameOver &&
-                                          !board.cleared,
-                                      showControls: false,
+                                      autoExitRed: true,
+                                      queueSafeFollowUp: false,
                                       arrowColors: _bonusColors,
-                                      onCue: (cue) => ref
-                                          .read(feedbackProvider)
-                                          .playShapeCue(cue),
-                                      onRemovedAt: (index, tapPos) {
-                                        if (index < 0 ||
-                                            index >= _boardArrows.length) {
-                                          return;
-                                        }
-                                        final arrow = _boardArrows[index];
-                                        if (arrow.isBonus) {
-                                          _spawnDelta(
-                                            '+10',
-                                            const Color(0xFF10B981),
-                                            tapPos,
-                                          );
-                                        }
-                                        ref
-                                            .read(rapidProvider.notifier)
-                                            .handleArrowExit(arrow);
-                                      },
-                                      onBlockedAt: (index, tapPos) {
+                                    ),
+                                    night: isDark,
+                                    paused:
+                                        gameState.isPaused ||
+                                        gameState.isLoading,
+                                    enabled: !gameState.isGameOver,
+                                    showControls: false,
+                                    queueSafeFollowUp: false,
+                                    arrowColors: _bonusColors,
+                                    onCue: (cue) => ref
+                                        .read(feedbackProvider)
+                                        .playShapeCue(cue),
+                                    onRemovedAt: (index, tapPos) {
+                                      if (_exiting ||
+                                          !identical(board, _board)) {
+                                        return;
+                                      }
+                                      final arrow = _boardArrows[index];
+                                      if (arrow.isBonus) {
                                         _spawnDelta(
-                                          '-10',
-                                          AppColors.wrongTap,
+                                          '+10',
+                                          const Color(0xFF10B981),
                                           tapPos,
                                         );
-                                        final arrow = (index >= 0 &&
-                                                index < _boardArrows.length)
-                                            ? _boardArrows[index]
-                                            : null;
-                                        ref
-                                            .read(rapidProvider.notifier)
-                                            .handleWrongTap(arrow);
-                                      },
+                                      }
+                                      ref
+                                          .read(rapidProvider.notifier)
+                                          .handleArrowExit(arrow);
+                                    },
+                                    onBlockedAt: (index, tapPos) {
+                                      if (_exiting ||
+                                          !identical(board, _board)) {
+                                        return;
+                                      }
+                                      _spawnDelta(
+                                        '-10',
+                                        AppColors.wrongTap,
+                                        tapPos,
+                                      );
+                                      ref
+                                          .read(rapidProvider.notifier)
+                                          .handleWrongTap(_boardArrows[index]);
+                                    },
                                     ),
+                                  ),
+                                if (gameState.isLoading || gameState.isPaused)
+                                  ColoredBox(
+                                    color: boardColor,
+                                    child: Center(
+                                      child: gameState.isPaused
+                                          ? Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  'Paused',
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .headlineMedium,
+                                                ),
+                                                const SizedBox(height: 16),
+                                                FilledButton(
+                                                  onPressed: () {
+                                                    ref
+                                                        .read(feedbackProvider)
+                                                        .onButtonTap();
+                                                    ref
+                                                        .read(
+                                                          rapidProvider
+                                                              .notifier,
+                                                        )
+                                                        .togglePause();
+                                                  },
+                                                  style: FilledButton.styleFrom(
+                                                    backgroundColor:
+                                                        const Color(0xff0879e8),
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 32,
+                                                          vertical: 14,
+                                                        ),
+                                                    shape: RoundedRectangleBorder(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            24,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                  child: const Text('Resume'),
+                                                ),
+                                              ],
+                                            )
+                                          : const CircularProgressIndicator(),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                         ),
@@ -356,53 +398,12 @@ class _RapidScreenState extends ConsumerState<RapidScreen>
                 ),
               ),
             ),
-            for (final delta in _deltas)
-              AnimatedBuilder(
-                animation: delta.controller,
-                builder: (context, _) {
-                  final t = Curves.easeOut.transform(delta.controller.value);
-                  return Positioned(
-                    left: delta.origin.dx - 24,
-                    top: delta.origin.dy - 24 - (t * 48),
-                    child: IgnorePointer(
-                      child: Opacity(
-                        opacity: (1.0 - t).clamp(0.0, 1.0),
-                        child: SizedBox(
-                          width: 48,
-                          child: Text(
-                            delta.text,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: delta.color,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
+            // Floating +10 / -10 popups now render directly inside Flame.
           ],
         ),
       ),
     );
   }
-}
-
-class _FloatingDelta {
-  const _FloatingDelta({
-    required this.text,
-    required this.color,
-    required this.origin,
-    required this.controller,
-  });
-
-  final String text;
-  final Color color;
-  final Offset origin;
-  final AnimationController controller;
 }
 
 class _SkySurface extends StatelessWidget {
@@ -459,7 +460,7 @@ class _SkySurface extends StatelessWidget {
   }
 }
 
-class _SkyRoundButton extends StatelessWidget {
+class _SkyRoundButton extends StatefulWidget {
   const _SkyRoundButton({
     required this.icon,
     required this.tooltip,
@@ -471,22 +472,48 @@ class _SkyRoundButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_SkyRoundButton> createState() => _SkyRoundButtonState();
+}
+
+class _SkyRoundButtonState extends State<_SkyRoundButton> {
+  int? _pointer;
+
+  void _release(int pointer) {
+    if (mounted && _pointer == pointer) setState(() => _pointer = null);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final down = _pointer != null;
     return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(22),
-        child: SizedBox.square(
-          dimension: 42,
-          child: _SkySurface(
-            radius: 21,
-            lift: 3,
-            border: 1.6,
-            child: Icon(
-              icon,
-              size: 20,
-              color: const Color(0xff0962c9),
+      message: widget.tooltip,
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (e) {
+          if (_pointer != null || e.buttons != 1) return;
+          setState(() => _pointer = e.pointer);
+        },
+        onPointerUp: (e) => _release(e.pointer),
+        onPointerCancel: (e) => _release(e.pointer),
+        child: AnimatedScale(
+          scale: down ? 0.93 : 1.0,
+          duration: down ? Duration.zero : const Duration(milliseconds: 75),
+          curve: Curves.easeOut,
+          child: InkWell(
+            onTap: widget.onTap,
+            borderRadius: BorderRadius.circular(22),
+            child: SizedBox.square(
+              dimension: 42,
+              child: _SkySurface(
+                radius: 21,
+                lift: 3,
+                border: 1.6,
+                child: Icon(
+                  widget.icon,
+                  size: 20,
+                  color: const Color(0xff0962c9),
+                ),
+              ),
             ),
           ),
         ),

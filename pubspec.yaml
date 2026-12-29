@@ -1,5 +1,5 @@
 name: arrow_blitz
-description: "A new Flutter project."
+description: "ArrowBlitz puzzle campaign and timed Rapid Fire with Flame."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -45,6 +45,7 @@ dependencies:
     path: packages/arrowblitz_shapes
   arrowblitz_rapid:
     path: packages/arrowblitz_rapid
+  flame: ^1.38.2
 
 dev_dependencies:
   flutter_test:

@@ -1,5 +1,5 @@
 /// Independent Rapid Fire package. No references to campaign game state.
-library arrowblitz_rapid;
+library;
 
 import 'dart:async';
 import 'dart:convert';

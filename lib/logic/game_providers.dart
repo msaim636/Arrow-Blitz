@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:arrowblitz_shapes/arrowblitz_shapes.dart';
+import 'package:flutter/foundation.dart' show compute, debugPrint, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/arrow.dart';
 import '../models/game_state.dart';
+import '../models/level.dart';
 import 'generator.dart';
 import 'path_check.dart';
 
@@ -25,48 +27,24 @@ class StorageKeys {
   static const String darkMode = 'dark_mode';
 }
 
-/// One-time migration to `sky-shapes-3` (300 levels with updated intro 1..50,
-/// preserving 51..300 identically).
-/// Also applies a one-time reset to Level 1 as requested so previously skewed
-/// test progress (e.g. Level 16) starts cleanly at Level 1.
-/// Never modifies Rapid Fire data or settings.
+/// Preserve previously unlocked levels instead of running the old test reset.
 Future<void> migrateLevelsProgress(SharedPreferences prefs) async {
   if (!(prefs.getBool(StorageKeys.levelsResetToOne) ?? false)) {
-    final oldUnlocked = prefs.getInt(StorageKeys.unlockedLevel);
-    if (oldUnlocked != null && oldUnlocked > 1) {
-      await prefs.setInt(StorageKeys.levelsBackupUnlockedLevel, oldUnlocked);
-    }
-    await prefs.setInt(StorageKeys.unlockedLevel, 1);
-    await prefs.setString(StorageKeys.levelsPackVersion, ShapePack.version);
     await prefs.setBool(StorageKeys.levelsResetToOne, true);
-    return;
   }
 
   final storedVersion = prefs.getString(StorageKeys.levelsPackVersion);
   if (storedVersion == ShapePack.version) return;
 
-  if (storedVersion == ShapePack.earlier300) {
-    await prefs.setString(StorageKeys.levelsPackVersion, ShapePack.version);
-    return;
-  }
-
   final oldUnlocked = prefs.getInt(StorageKeys.unlockedLevel);
-  final hasOldSnapshots =
-      prefs.getKeys().any((k) => k.startsWith('levels/sky-shapes-1/'));
-  final hasV2Snapshots =
-      prefs.getKeys().any((k) => k.startsWith('levels/sky-shapes-2/'));
-
-  if (hasV2Snapshots) {
-    await prefs.setString(StorageKeys.levelsPackVersion, ShapePack.version);
-    return;
-  }
-
-  final hasRealV1History =
-      storedVersion == ShapePack.previousVersion ||
-      hasOldSnapshots ||
-      (oldUnlocked != null && oldUnlocked > 1);
-
-  if (!hasRealV1History) {
+  // A stale v1 snapshot must never shift a player's 300-level progress.
+  // Only use untagged v1 history if no later campaign history exists.
+  final versionlessV1 = storedVersion == null &&
+      prefs.getKeys().any((k) => k.startsWith('levels/sky-shapes-1/')) &&
+      !prefs.getKeys().any(
+        (k) => RegExp(r'^levels/sky-shapes-[2-5]/').hasMatch(k),
+      );
+  if (storedVersion != ShapePack.previousVersion && !versionlessV1) {
     await prefs.setString(StorageKeys.levelsPackVersion, ShapePack.version);
     return;
   }
@@ -192,10 +170,7 @@ class ProgressController extends Notifier<ProgressState> {
   }
 
   Future<void> unlockNextLevel(int completedLevel) async {
-    final next = math.min(
-      ShapePack.count,
-      completedLevel + 1,
-    );
+    final next = math.min(ShapePack.count, completedLevel + 1);
     if (next > state.unlockedLevel) {
       state = state.copyWith(unlockedLevel: next);
       await ref
@@ -243,7 +218,7 @@ class LevelsController extends Notifier<GameState> {
   GameState _createSyncLevelState(int levelNumber) {
     final safeLevel = levelNumber.clamp(1, ShapePack.count);
     final generatorLevel = safeLevel.clamp(1, LevelGenerator.totalLevels);
-    final level = LevelGenerator.generateForLevel(generatorLevel);
+    late final level = LevelGenerator.generateForLevel(generatorLevel);
     return GameState(
       mode: GameMode.levels,
       lives: maxLives,
@@ -253,8 +228,7 @@ class LevelsController extends Notifier<GameState> {
       difficulty: _campaignDifficulty(safeLevel),
       hintsRemaining: initialHints,
       showGridLines: false,
-      level: level,
-      initialLevel: level,
+      levelFactory: () => level,
     );
   }
 
@@ -266,8 +240,9 @@ class LevelsController extends Notifier<GameState> {
   }
 
   void handleArrowExit(Arrow arrow) {
-    final remaining =
-        state.level.arrows.where((a) => a.id != arrow.id).toList();
+    final remaining = state.level.arrows
+        .where((a) => a.id != arrow.id)
+        .toList();
     final updatedRed = Set<String>.from(state.redArrowIds)..remove(arrow.id);
 
     state = state.copyWith(
@@ -312,8 +287,9 @@ class LevelsController extends Notifier<GameState> {
 
     if (unblockedRed == null) return;
 
-    final remaining =
-        currentBoard.arrows.where((a) => a.id != unblockedRed!.id).toList();
+    final remaining = currentBoard.arrows
+        .where((a) => a.id != unblockedRed!.id)
+        .toList();
     final updatedRed = Set<String>.from(state.redArrowIds)
       ..remove(unblockedRed.id);
 
@@ -337,10 +313,7 @@ class LevelsController extends Notifier<GameState> {
     if (blockedArrow != null) {
       updatedRed.add(blockedArrow.id);
     }
-    state = state.copyWith(
-      lives: state.lives - 1,
-      redArrowIds: updatedRed,
-    );
+    state = state.copyWith(lives: state.lives - 1, redArrowIds: updatedRed);
   }
 
   /// Highlights a currently solvable arrow and consumes 1 hint.
@@ -384,208 +357,211 @@ final levelsProvider = NotifierProvider<LevelsController, GameState>(
   LevelsController.new,
 );
 
+/// Keep providers, plugins and widgets outside the worker isolate.
+Level _generateRapid(({int seed, int board}) request) {
+  final cols = math.min(34, 18 + request.board * 2);
+  final generated = LevelGenerator.generate(
+    rows: (cols * 1.45).round(),
+    columns: cols,
+    seed: request.seed,
+    minArrowLength: 3,
+    maxArrowLength: 16,
+    includeBonusArrows: true,
+    complexityLevel: 80 + request.board * 25,
+  );
+  return generated.copyWith(
+    arrows: generated.arrows.where((a) => a.cells.length >= 2).toList(),
+  );
+}
+
 class RapidController extends Notifier<GameState> {
   static const int initialSeconds = 60;
   static const int wrongTapPenaltySeconds = 10;
   static const int bonusExitSeconds = 10;
 
   Timer? _timer;
-  Timer? _autoExitTimer;
-  int _boardSeed = 1;
+  int _session = 0;
+  bool _timed = false;
+  Future<Level?>? _pending;
+  Level? _prepared;
 
-  @override
-  GameState build() {
-    ref.onDispose(() {
-      _timer?.cancel();
-      _autoExitTimer?.cancel();
-    });
-    return _createBoardState(seed: 1, boardCount: 0, timeSeconds: initialSeconds);
-  }
-
-  int _rapidColumnsForBoard(int boardCount) =>
-      math.min(34, 18 + boardCount * 2);
-
-  GameState _createBoardState({
+  static const _empty = Level(rows: 1, columns: 1, arrows: []);
+  GameState _board({
     required int seed,
     required int boardCount,
     required int timeSeconds,
-  }) {
-    final cols = _rapidColumnsForBoard(boardCount);
-    final rows = (cols * 1.45).round();
-    final generated = LevelGenerator.generate(
-      rows: rows,
-      columns: cols,
-      seed: seed,
-      minArrowLength: 3,
-      maxArrowLength: 16,
-      includeBonusArrows: true,
-      complexityLevel: 80 + boardCount * 25,
-    );
-    // Keep only arrows with >= 2 cells so ShapeBoard has unambiguous direction.
-    final validArrows =
-        generated.arrows.where((a) => a.cells.length >= 2).toList();
-    final level = validArrows.length == generated.arrows.length
-        ? generated
-        : generated.copyWith(arrows: validArrows);
-    return GameState(
-      mode: GameMode.rapid,
-      lives: 0,
-      timeSeconds: timeSeconds,
-      boardCount: boardCount,
-      levelNumber: seed,
-      difficulty: boardCount >= 2 ? 'Extreme' : 'Hard',
-      level: level,
-      initialLevel: level,
-    );
+    Level? level,
+    bool paused = false,
+  }) => GameState(
+    mode: GameMode.rapid,
+    lives: 0,
+    timeSeconds: timeSeconds,
+    boardCount: boardCount,
+    levelNumber: seed,
+    difficulty: boardCount >= 2 ? 'Extreme' : 'Hard',
+    level: level ?? _empty,
+    initialLevel: level,
+    isLoading: level == null,
+    isPaused: paused,
+  );
+
+  @override
+  GameState build() {
+    ref.onDispose(stopTimer);
+    // Avoid generating a throwaway board just before the first round.
+    return _board(seed: 1, boardCount: 0, timeSeconds: initialSeconds);
   }
 
   void startRapid({int? seed, bool startTimer = true}) {
-    _timer?.cancel();
-    _autoExitTimer?.cancel();
-    _boardSeed = seed ?? DateTime.now().millisecondsSinceEpoch;
-    state = _createBoardState(
-      seed: _boardSeed,
-      boardCount: 0,
-      timeSeconds: initialSeconds,
+    stopTimer();
+    _timed = startTimer;
+    _openBoard(
+      seed ?? DateTime.now().millisecondsSinceEpoch,
+      0,
+      initialSeconds,
     );
-    if (startTimer) {
-      _startTicker();
+  }
+
+  Future<Level?> _prepare(int seed, int board) async {
+    try {
+      // Web compute runs on the main thread. Allow a loading frame first.
+      if (kIsWeb) await Future<void>.delayed(const Duration(milliseconds: 32));
+      return await compute(_generateRapid, (
+        seed: seed,
+        board: board,
+      ), debugLabel: 'Rapid board ${board + 1}');
+    } catch (e) {
+      debugPrint('Rapid board worker unavailable: $e');
+      return null;
+    }
+  }
+
+  void _openBoard(int seed, int number, int seconds) {
+    final ready = _prepared;
+    final pending = _pending;
+    _pending = null;
+    _prepared = null;
+    // The untimed, manually stepped API remains synchronous.
+    if (!_timed || ready != null) {
+      _install(
+        ready ?? _generateRapid((seed: seed, board: number)),
+        seed,
+        number,
+        seconds,
+        false,
+      );
+      return;
+    }
+    _timer?.cancel();
+    state = _board(seed: seed, boardCount: number, timeSeconds: seconds);
+    final ticket = _session;
+    unawaited(
+      (pending ?? _prepare(seed, number)).then((level) {
+        if (!ref.mounted || ticket != _session || state.levelNumber != seed) {
+          return;
+        }
+        _install(
+          level ?? _generateRapid((seed: seed, board: number)),
+          seed,
+          number,
+          seconds,
+          state.isPaused,
+        );
+      }),
+    );
+  }
+
+  void _install(Level level, int seed, int number, int seconds, bool paused) {
+    state = _board(
+      seed: seed,
+      boardCount: number,
+      timeSeconds: seconds,
+      level: level,
+      paused: paused,
+    );
+    if (!_timed) return;
+    if (!paused && !(_timer?.isActive ?? false)) _startTicker();
+    if (!kIsWeb) {
+      final ticket = _session;
+      final job = _prepare(seed + 1, number + 1);
+      _pending = job;
+      unawaited(
+        job.then((next) {
+          if (ticket == _session && identical(_pending, job)) _prepared = next;
+        }),
+      );
     }
   }
 
   void _startTicker() {
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      tick();
-    });
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => tick());
   }
 
   void togglePause() {
     if (state.isGameOver) return;
-    final nextPaused = !state.isPaused;
-    state = state.copyWith(isPaused: nextPaused);
-    if (nextPaused) {
+    state = state.copyWith(isPaused: !state.isPaused);
+    if (state.isPaused) {
       _timer?.cancel();
-    } else {
+    } else if (_timed && !state.isLoading) {
       _startTicker();
     }
   }
 
   void stopTimer() {
+    _session++;
     _timer?.cancel();
-    _autoExitTimer?.cancel();
+    _timer = null;
+    _pending = null;
+    _prepared = null;
+    _timed = false;
   }
 
+  bool get _locked => state.isPaused || state.isLoading || state.isGameOver;
   void tick() {
-    if (state.isPaused || state.isGameOver) return;
+    if (_locked) return;
     final nextTime = math.max(0, state.timeSeconds - 1);
     state = state.copyWith(timeSeconds: nextTime);
-    if (nextTime == 0) {
-      _finishGame();
-    }
+    if (nextTime == 0) _finishGame();
   }
 
   void handleArrowExit(Arrow arrow) {
-    if (state.isPaused || state.isGameOver) return;
-
-    final addedTime = arrow.isBonus ? bonusExitSeconds : 0;
-    final remaining =
-        state.level.arrows.where((a) => a.id != arrow.id).toList();
-    final updatedRed = Set<String>.from(state.redArrowIds)..remove(arrow.id);
-
-    if (remaining.isEmpty) {
-      _autoExitTimer?.cancel();
-      _advanceRapidBoard(addedTime);
-    } else {
-      state = state.copyWith(
-        timeSeconds: state.timeSeconds + addedTime,
-        level: state.level.copyWith(arrows: remaining),
-        redArrowIds: updatedRed,
-      );
-      if (updatedRed.isNotEmpty) {
-        _scheduleAutoExit();
-      }
-    }
-  }
-
-  void _advanceRapidBoard(int addedTime) {
-    final nextBoardCount = state.boardCount + 1;
-    _boardSeed += 1;
-    ref.read(progressProvider.notifier).updateRapidBestScore(nextBoardCount);
-    state = _createBoardState(
-      seed: _boardSeed,
-      boardCount: nextBoardCount,
-      timeSeconds: state.timeSeconds + addedTime,
-    );
-  }
-
-  void _scheduleAutoExit() {
-    _autoExitTimer?.cancel();
-    _autoExitTimer = Timer(const Duration(milliseconds: 340), () {
-      if (!ref.mounted) return;
-      stepAutoExit();
-    });
-  }
-
-  void stepAutoExit() {
-    if (state.isPaused ||
-        state.isGameOver ||
-        state.redArrowIds.isEmpty ||
-        state.level.arrows.isEmpty) {
+    if (_locked) return;
+    final arrows = state.level.arrows;
+    // IDs repeat between rounds. Reject duplicate and stale callbacks.
+    final index = arrows.indexOf(arrow);
+    if (index < 0) return;
+    final seconds = state.timeSeconds + (arrow.isBonus ? bonusExitSeconds : 0);
+    if (arrows.length == 1) {
+      final count = state.boardCount + 1;
+      ref.read(progressProvider.notifier).updateRapidBestScore(count);
+      _openBoard(state.levelNumber + 1, count, seconds);
       return;
     }
-
-    final currentBoard = state.level;
-    Arrow? unblockedRed;
-    for (final candidate in currentBoard.arrows) {
-      if (state.redArrowIds.contains(candidate.id) &&
-          PathCheck.canExit(candidate, currentBoard)) {
-        unblockedRed = candidate;
-        break;
-      }
-    }
-
-    if (unblockedRed == null) return;
-
-    final addedTime = unblockedRed.isBonus ? bonusExitSeconds : 0;
-    final remaining =
-        currentBoard.arrows.where((a) => a.id != unblockedRed!.id).toList();
-    final updatedRed = Set<String>.from(state.redArrowIds)
-      ..remove(unblockedRed.id);
-
-    if (remaining.isEmpty) {
-      _autoExitTimer?.cancel();
-      _advanceRapidBoard(addedTime);
-    } else {
-      state = state.copyWith(
-        timeSeconds: state.timeSeconds + addedTime,
-        level: currentBoard.copyWith(arrows: remaining),
-        redArrowIds: updatedRed,
-      );
-      if (updatedRed.isNotEmpty) {
-        _scheduleAutoExit();
-      }
-    }
+    final remaining = List<Arrow>.of(arrows)..removeAt(index);
+    state = state.copyWith(
+      timeSeconds: seconds,
+      level: state.level.copyWith(arrows: remaining),
+      redArrowIds: state.redArrowIds.contains(arrow.id)
+          ? (Set<String>.of(state.redArrowIds)..remove(arrow.id))
+          : state.redArrowIds,
+    );
   }
 
   void handleWrongTap([Arrow? blockedArrow]) {
-    if (state.isPaused || state.isGameOver) return;
+    if (_locked) return;
+    if (blockedArrow != null && !state.level.arrows.contains(blockedArrow)) {
+      return;
+    }
     final nextTime = math.max(0, state.timeSeconds - wrongTapPenaltySeconds);
     final updatedRed = Set<String>.from(state.redArrowIds);
-    if (blockedArrow != null) {
-      updatedRed.add(blockedArrow.id);
-    }
-    state = state.copyWith(
-      timeSeconds: nextTime,
-      redArrowIds: updatedRed,
-    );
-    if (nextTime == 0) {
-      _finishGame();
-    }
+    if (blockedArrow != null) updatedRed.add(blockedArrow.id);
+    state = state.copyWith(timeSeconds: nextTime, redArrowIds: updatedRed);
+    if (nextTime == 0) _finishGame();
   }
 
   void _finishGame() {
-    _timer?.cancel();
+    stopTimer();
     ref.read(progressProvider.notifier).updateRapidBestScore(state.boardCount);
   }
 }

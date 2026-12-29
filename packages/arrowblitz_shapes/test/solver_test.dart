@@ -13,21 +13,27 @@ void main() {
     expect(pack.levels.length, 300);
     expect(() => pack.level(0), throwsRangeError);
     expect(() => pack.level(301), throwsRangeError);
-    int total = 0, singles = 0;
+    int total = 0;
     for (final level in pack.levels) {
       final c = ShapeController(level);
       final start = c.moves.length;
-      if (level.id <= 50) {
-        expect(start, inInclusiveRange(3, 7));
+      expect(level.guide, solutions[level.id - 1]);
+      if (level.id < 3) {
+        expect(start, level.paths.length);
       } else {
-        expect(start, inInclusiveRange(1, 2));
+        if (level.id == 3) {
+          expect(start, 6);
+        } else if (level.id <= 50) {
+          expect(start, inInclusiveRange(7, 8));
+        } else {
+          expect(start, inInclusiveRange(1, 5));
+        }
+        final blocked = Iterable<int>.generate(level.paths.length)
+            .firstWhere((i) => !c.isFree(i));
+        final count = c.remaining;
+        expect(c.tryArrow(blocked), ShapeMove.blocked);
+        expect(c.remaining, count);
       }
-      if (start == 1) singles++;
-      final blockers =
-          Iterable<int>.generate(level.paths.length).where((i) => !c.isFree(i));
-      final count = c.remaining;
-      expect(c.tryArrow(blockers.first), ShapeMove.blocked);
-      expect(c.remaining, count);
       for (final int k in solutions[level.id - 1]) {
         final last = c.remaining == 1;
         expect(c.tryArrow(k), last ? ShapeMove.cleared : ShapeMove.removed);
@@ -38,8 +44,7 @@ void main() {
       expect(c.requestHint(), false);
       c.dispose();
     }
-    expect(total, 39230);
-    expect(singles, 194);
+    expect(total, 29651);
   });
 
   test('Different legal move orders also finish. No stuck boards.', () {
@@ -47,6 +52,8 @@ void main() {
     for (final l in pack.levels) {
       final c = ShapeController(l);
       while (!c.cleared) {
+        if (c.hint == null) expect(c.requestHint(), isTrue);
+        expect(c.isFree(c.hint!), isTrue);
         final legal = c.moves.toList();
         if (legal.isEmpty) fail('No free move on level ${l.id}');
         c.tryArrow(legal[random.nextInt(legal.length)]);
@@ -94,11 +101,11 @@ void main() {
     c.tryArrow(c.hint!);
     final saved = c.snapshot();
     expect(c.hint, isNull);
-    expect(c.remaining, 231);
+    expect(c.remaining, c.level.paths.length - 1);
     c.reset();
-    expect(c.remaining, 232);
+    expect(c.remaining, c.level.paths.length);
     expect(c.restore(saved), true);
-    expect(c.remaining, 231);
+    expect(c.remaining, c.level.paths.length - 1);
     expect(c.restore({...saved, 'level': 2}), false);
     expect(c.restore({...saved, 'pack': 'old'}), false);
     expect(
@@ -107,7 +114,7 @@ void main() {
           'removed': [9999]
         }),
         false);
-    expect(c.remaining, 231);
+    expect(c.remaining, c.level.paths.length - 1);
     c.dispose();
   });
 }

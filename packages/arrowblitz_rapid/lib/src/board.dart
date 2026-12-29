@@ -100,11 +100,12 @@ class _RapidBoardState extends State<RapidBoard>
     } on TickerCanceled {
       return;
     }
-    if (mounted)
+    if (mounted) {
       setState(() {
         _out = null;
         _bad = null;
       });
+    }
   }
 
   @override
@@ -190,7 +191,7 @@ class _RapidPainter extends CustomPainter {
         do {
           x++;
         } while (x < b.w && b.tone(y * b.w + x) == value);
-        if (value != 0)
+        if (value != 0) {
           c.drawRect(
             Rect.fromLTWH(
               start.toDouble(),
@@ -200,6 +201,7 @@ class _RapidPainter extends CustomPainter {
             ),
             paper..color = shades[value - 1],
           );
+        }
       }
     }
     for (int k = 0; k < b.paths.length; k++) {

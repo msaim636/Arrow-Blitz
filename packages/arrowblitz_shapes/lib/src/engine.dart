@@ -1,7 +1,8 @@
 part of '../arrowblitz_shapes.dart';
 
 class ShapePack {
-  static const version = 'sky-shapes-3';
+  static const version = 'sky-shapes-5';
+  static const previous300 = {'sky-shapes-4', 'sky-shapes-3', earlier300};
   static const earlier300 = 'sky-shapes-2';
   static const previousVersion = 'sky-shapes-1';
   static const introCount = 50;
@@ -9,11 +10,22 @@ class ShapePack {
   static const count = introCount + previousCount;
   static const asset = 'packages/arrowblitz_shapes/assets/levels.json';
   static Future<ShapePack>? _cache;
+  static ShapePack? _ready;
+
+  /// The screen preloads this before exposing the live board to input.
+  static ShapePack get loaded =>
+      _ready ?? (throw StateError('Await ShapePack.load() before reading a board.'));
+
   static Future<ShapePack> load() => _cache ??= _readAsset();
 
   static Future<ShapePack> _readAsset() async {
     try {
-      return decode(await rootBundle.loadString(asset));
+      final data = await rootBundle.loadString(asset);
+      final pack = await compute(
+        ShapePack.decode, data, debugLabel: 'Levels decode',
+      );
+      _ready = pack;
+      return pack;
     } catch (_) {
       _cache = null;
       rethrow;
@@ -33,6 +45,9 @@ class ShapePack {
       final level = ShapeLevel._(data[i] as Map<String, dynamic>);
       if (level.id != i + 1 ||
           level.mask.length != level.w * level.h ||
+          level.guide.length != level.paths.length ||
+          level.guide.toSet().length != level.paths.length ||
+          level.guide.any((k) => k < 0 || k >= level.paths.length) ||
           level.w < 2 ||
           level.h < 2) {
         throw FormatException('Invalid shape at index $i');
@@ -55,15 +70,34 @@ class ShapeLevel {
   final int id, w, h;
   final String name, kind, mask;
 
-  /// Derived from the fixed campaign. The original boards keep their data.
-  String get difficulty {
-    if (id <= 20) return 'Easy';
-    if (id <= 30) return 'Normal';
-    if (id <= ShapePack.introCount) return 'Intermediate';
-    return 'Expert';
+  final List<int> guide;
+
+  /// Only the first three campaign boards have an introductory inset.
+  /// Generated rounds, including Rapid, keep their original fit.
+  double get boardScale {
+    if (guide.isEmpty) return 1;
+    return switch (id) {
+      1 => .54,
+      2 => .65,
+      3 => .82,
+      _ => 1.0,
+    };
   }
 
-  /// Null means this board did not exist in the previous campaign.
+  static String difficultyFor(int id) {
+    if (id <= 7) return 'Easy';
+    if (id <= 50) return 'Easy+';
+    if (id <= 100) return 'Intermediate';
+    if (id <= 150) return 'Challenging';
+    if (id <= 200) return 'Hard';
+    if (id <= 250) return 'Expert';
+    if (id <= 280) return 'Master';
+    return 'Extreme';
+  }
+
+  String get difficulty => difficultyFor(id);
+
+  /// Only for translating unlock IDs from the original 250-level campaign.
   int? get previousId =>
       id > ShapePack.introCount ? id - ShapePack.introCount : null;
 
@@ -76,6 +110,7 @@ class ShapeLevel {
         name = m['name'],
         kind = m['kind'],
         mask = m['mask'],
+        guide = List<int>.unmodifiable(m['guide'] as List),
         paths = List<List<int>>.unmodifiable((m['arrows'] as List)
             .map((a) => List<int>.unmodifiable(a as List)));
 
@@ -90,7 +125,8 @@ class ShapeLevel {
     this.name = 'Rapid',
     this.kind = 'rapid',
     String? mask,
-  })  : mask = mask ?? ('1' * (w * h)),
+  })  : guide = const <int>[],
+        mask = mask ?? ('1' * (w * h)),
         paths = List<List<int>>.unmodifiable(
           paths.map((a) => List<int>.unmodifiable(a)),
         );
@@ -108,6 +144,8 @@ class ShapeController extends ChangeNotifier {
   bool _restored = false;
   bool get restored => _restored;
   bool isRed(int k) => _red.contains(k);
+  bool get hasRed => _red.isNotEmpty;
+  int? get firstFreeRed => _red.where(isFree).firstOrNull;
   int? _hint;
   int _round = 0;
   int get round => _round;
@@ -188,7 +226,8 @@ class ShapeController extends ChangeNotifier {
   /// True only for a new hint. Host charges one hint on true.
   bool requestHint() {
     if (cleared || _hint != null) return false;
-    _hint = moves.firstOrNull;
+    // A player can follow any legal order. A cleared prefix is skipped.
+    _hint = level.guide.where(isFree).firstOrNull ?? moves.firstOrNull;
     if (_hint == null) return false;
     notifyListeners();
     return true;
@@ -229,7 +268,9 @@ class ShapeController extends ChangeNotifier {
     if (snapshot['pack'] != ShapePack.version ||
         snapshot['level'] != level.id ||
         ids is! List ||
-        ids.length > level.paths.length) return false;
+        ids.length > level.paths.length) {
+      return false;
+    }
     final check = ShapeController(level);
     try {
       for (final k in ids) {

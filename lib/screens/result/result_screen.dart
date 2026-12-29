@@ -9,7 +9,6 @@ import '../../core/feedback_service.dart';
 import '../../logic/game_providers.dart';
 import '../../models/game_state.dart';
 import '../../models/level.dart';
-import '../../widgets/board_painter.dart';
 
 /// Shared result screen for Level Complete (sky theme + trophy + confetti +
 /// board preview) and Game Over ([ArrowBlitzTimesUp] / [ArrowBlitzOutOfLives]).
@@ -109,7 +108,7 @@ class ResultScreen extends ConsumerWidget {
                         ),
                         excludeFromSemantics: true,
                         fit: BoxFit.fill,
-                        filterQuality: FilterQuality.high,
+                        filterQuality: FilterQuality.medium,
                       ),
                     ),
                     if (isDark) const ColoredBox(color: Color(0xb4082050)),
@@ -210,9 +209,9 @@ class ResultScreen extends ConsumerWidget {
                                     aspectRatio: previewLevel!.columns /
                                         previewLevel!.rows,
                                     child: CustomPaint(
-                                      painter: BoardPainter(
+                                      painter: _PreviewPainter(
                                         level: previewLevel!,
-                                        defaultArrowColor: isDark
+                                        color: isDark
                                             ? const Color(0xfff6fbff)
                                             : const Color(0xff0b2a59),
                                       ),
@@ -485,32 +484,51 @@ class _GlossyActionButton extends StatefulWidget {
 }
 
 class _GlossyActionButtonState extends State<_GlossyActionButton> {
-  bool _down = false;
+  int? _pointer;
+
+  void _release(int pointer) {
+    if (mounted && _pointer == pointer) setState(() => _pointer = null);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedScale(
-      scale: _down ? 0.96 : 1.0,
-      duration: const Duration(milliseconds: 90),
-      child: SizedBox(
-        width: widget.width,
-        height: widget.height,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(widget.radius),
-            splashFactory: NoSplash.splashFactory,
-            highlightColor: Colors.transparent,
-            onHighlightChanged: (v) {
-              if (mounted && v != _down) setState(() => _down = v);
-            },
-            onTap: widget.onTap,
-            child: _GlossyPillSurface(
-              radius: widget.radius,
-              lift: widget.isBlue ? 4.5 : 3.2,
-              border: widget.isBlue ? 2.2 : 1.8,
-              isBlue: widget.isBlue,
-              child: Center(child: widget.child),
+    final down = _pointer != null;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (e) {
+        if (_pointer != null || e.buttons != 1) return;
+        setState(() => _pointer = e.pointer);
+      },
+      onPointerUp: (e) => _release(e.pointer),
+      onPointerCancel: (e) => _release(e.pointer),
+      child: AnimatedScale(
+        scale: down ? 0.96 : 1.0,
+        duration: down || reduced
+            ? Duration.zero
+            : const Duration(milliseconds: 75),
+        curve: Curves.easeOut,
+        child: SizedBox(
+          width: widget.width,
+          height: widget.height,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(widget.radius),
+              splashFactory: NoSplash.splashFactory,
+              highlightColor: Colors.transparent,
+              onTapCancel: () {
+                final id = _pointer;
+                if (id != null) _release(id);
+              },
+              onTap: widget.onTap,
+              child: _GlossyPillSurface(
+                radius: widget.radius,
+                lift: widget.isBlue ? 4.5 : 3.2,
+                border: widget.isBlue ? 2.2 : 1.8,
+                isBlue: widget.isBlue,
+                child: Center(child: widget.child),
+              ),
             ),
           ),
         ),
@@ -742,4 +760,63 @@ class _ConfettiPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _PreviewPainter extends CustomPainter {
+  const _PreviewPainter({required this.level, required this.color});
+
+  final Level level;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cell = math.min(size.width / level.columns, size.height / level.rows);
+    final ox = (size.width - cell * level.columns) / 2;
+    final oy = (size.height - cell * level.rows) / 2;
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = cell * 0.24
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final fill = Paint()..color = color;
+
+    for (final arrow in level.arrows) {
+      if (arrow.cells.length < 2) continue;
+      final path = Path();
+      for (var i = 0; i < arrow.cells.length; i++) {
+        final c = arrow.cells[i];
+        final x = ox + (c.col + 0.5) * cell;
+        final y = oy + (c.row + 0.5) * cell;
+        if (i == 0) {
+          path.moveTo(x, y);
+        } else {
+          path.lineTo(x, y);
+        }
+      }
+      canvas.drawPath(path, stroke);
+      final head = arrow.cells.last;
+      final prev = arrow.cells[arrow.cells.length - 2];
+      final dx = (head.col - prev.col).toDouble();
+      final dy = (head.row - prev.row).toDouble();
+      final hx = ox + (head.col + 0.5) * cell;
+      final hy = oy + (head.row + 0.5) * cell;
+      final tip = Path()
+        ..moveTo(hx + dx * cell * 0.35, hy + dy * cell * 0.35)
+        ..lineTo(
+          hx - dx * cell * 0.22 - dy * cell * 0.28,
+          hy - dy * cell * 0.22 + dx * cell * 0.28,
+        )
+        ..lineTo(
+          hx - dx * cell * 0.22 + dy * cell * 0.28,
+          hy - dy * cell * 0.22 - dx * cell * 0.28,
+        )
+        ..close();
+      canvas.drawPath(tip, fill);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PreviewPainter oldDelegate) =>
+      oldDelegate.level != level || oldDelegate.color != color;
 }

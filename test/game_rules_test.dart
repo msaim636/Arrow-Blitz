@@ -1,10 +1,15 @@
 import 'package:arrow_blitz/logic/game_providers.dart';
 import 'package:arrow_blitz/logic/path_check.dart';
+import 'package:arrowblitz_shapes/arrowblitz_shapes.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    await ShapePack.load();
+  });
   group('LevelsController rules', () {
     test('starts with 3 lives and decrements on wrong tap until game over', () async {
       SharedPreferences.setMockInitialValues({});
@@ -83,12 +88,11 @@ void main() {
       addTearDown(container.dispose);
 
       final controller = container.read(levelsProvider.notifier);
-      controller.startLevel(2);
+      controller.startLevel(3);
 
       final state = container.read(levelsProvider);
       final blocked = state.level.arrows.firstWhere(
         (a) => !PathCheck.canExit(a, state.level),
-        orElse: () => state.level.arrows.first,
       );
 
       if (!PathCheck.canExit(blocked, state.level)) {

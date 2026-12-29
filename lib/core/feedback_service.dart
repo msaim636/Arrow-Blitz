@@ -5,17 +5,16 @@ import 'package:arrowblitz_ui/arrowblitz_ui.dart' show arrowBlitzButtonTapSound;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sky_level_map/sky_level_map.dart' show skyLevelMapButtonTapSound;
+import 'package:sky_level_map/sky_level_map.dart'
+    show skyLevelMapButtonTapSound;
 
 import '../logic/game_providers.dart';
 
-/// Plays instant, zero-latency overlapping sound effects via pre-loaded
-/// [AudioPool]s (no `seek()` stalls or disk reloads on tap) and triggers
-/// non-blocking haptics according to the user's Settings.
+/// Reuse small sound pools. Taps do not wait for sound or haptics.
 class FeedbackService {
   FeedbackService(this._ref) {
-    arrowBlitzButtonTapSound = _handleGlobalButtonTap;
-    skyLevelMapButtonTapSound = _handleGlobalButtonTap;
+    arrowBlitzButtonTapSound = _buttonCallback;
+    skyLevelMapButtonTapSound = _buttonCallback;
     unawaited(warmUp());
   }
 
@@ -24,34 +23,74 @@ class FeedbackService {
   static const String _blockedAsset = 'sounds/blocked.wav';
   static const String _completeAsset = 'sounds/complete.wav';
 
+  static final AudioContext _gameAudioContext = AudioContext(
+    android: const AudioContextAndroid(
+      isSpeakerphoneOn: false,
+      stayAwake: false,
+      contentType: AndroidContentType.sonification,
+      usageType: AndroidUsageType.game,
+      audioFocus: AndroidAudioFocus.none,
+    ),
+  );
+
   final Ref _ref;
+  late final void Function() _buttonCallback = _handleGlobalButtonTap;
+  final Map<Object, Future<AudioPool?>> _inFlight = {};
   final Map<String, AudioPool> _pools = {};
   final Map<ShapeCue, AudioPool> _shapePools = {};
-  final AudioCache _shapeCache =
-      AudioCache(prefix: 'packages/arrowblitz_shapes/assets/sfx/');
+  final AudioCache _shapeCache = AudioCache(
+    prefix: 'packages/arrowblitz_shapes/assets/sfx/',
+  );
   bool _audioSupported = true;
-  bool _warming = false;
+  Future<void>? _warmUpFuture;
 
   void _handleGlobalButtonTap() {
     unawaited(onButtonTap());
   }
 
-  /// Pre-creates and pre-loads an [AudioPool] for each game sound so taps
-  /// trigger audio immediately without blocking the UI thread.
-  Future<void> warmUp() async {
-    if (!_audioSupported || _warming) return;
-    _warming = true;
-    await _ensurePool(_clickAsset, minPlayers: 2, maxPlayers: 4);
-    await _ensurePool(_exitAsset, minPlayers: 2, maxPlayers: 5);
-    await _ensurePool(_blockedAsset, minPlayers: 1, maxPlayers: 3);
-    await _ensurePool(_completeAsset, minPlayers: 1, maxPlayers: 2);
-    for (final cue in ShapeCue.values) {
-      await _ensureShapePool(cue);
+  /// Pre-creates and pre-loads an [AudioPool] for each game sound in parallel
+  /// so taps trigger audio immediately without blocking the UI thread.
+  Future<void> warmUp() {
+    if (!_audioSupported || !_ref.read(settingsProvider).soundEnabled) {
+      return Future.value();
     }
-    _warming = false;
+    return _warmUpFuture ??= _doWarmUp();
   }
 
-  Future<AudioPool?> _ensureShapePool(ShapeCue cue) async {
+  Future<void> _doWarmUp() async {
+    try {
+      await _configureGlobalContext();
+      await Future.wait<Object?>([
+        _ensurePool(_clickAsset, minPlayers: 2, maxPlayers: 4),
+        _ensurePool(_exitAsset, minPlayers: 3, maxPlayers: 6),
+        _ensurePool(_blockedAsset, minPlayers: 1, maxPlayers: 2),
+        _ensurePool(_completeAsset, minPlayers: 1, maxPlayers: 2),
+        for (final cue in ShapeCue.values) _ensureShapePool(cue),
+      ]);
+    } finally {
+      _warmUpFuture = null;
+    }
+  }
+
+  Future<void> _configureGlobalContext() async {
+    if (!_audioSupported) return;
+    try {
+      await AudioPlayer.global.setAudioContext(_gameAudioContext);
+    } on MissingPluginException {
+      _audioSupported = false;
+    } catch (_) {
+      // Ignore in headless/test environments.
+    }
+  }
+
+  Future<AudioPool?> _ensureShapePool(ShapeCue cue) => _inFlight.putIfAbsent(
+    cue,
+    () => _loadShapePool(cue).whenComplete(() {
+      _inFlight.remove(cue);
+    }),
+  );
+
+  Future<AudioPool?> _loadShapePool(ShapeCue cue) async {
     if (!_audioSupported) return null;
     final existing = _shapePools[cue];
     if (existing != null) return existing;
@@ -63,8 +102,10 @@ class FeedbackService {
           final pool = await AudioPool.create(
             source: AssetSource('${cue.name}.wav'),
             audioCache: _shapeCache,
-            minPlayers: 1,
-            maxPlayers: cue == ShapeCue.slide ? 3 : 1,
+            audioContext: _gameAudioContext,
+            playerMode: PlayerMode.lowLatency,
+            minPlayers: cue == ShapeCue.slide ? 4 : 1,
+            maxPlayers: cue == ShapeCue.slide ? 6 : 2,
           );
           if (_audioSupported) {
             _shapePools[cue] = pool;
@@ -110,16 +151,29 @@ class FeedbackService {
       }
     }
     if (settings.soundEnabled) {
-      unawaited(_playShape(cue));
+      _playShape(cue);
     }
   }
 
-  Future<void> _playShape(ShapeCue cue) async {
+  void _playShape(ShapeCue cue) {
     if (!_audioSupported) return;
-    final pool = _shapePools[cue] ?? await _ensureShapePool(cue);
+    final pool = _shapePools[cue];
+    if (pool != null) {
+      unawaited(_startPool(pool, volume: 0.85));
+      return;
+    }
+    unawaited(_ensureAndPlayShape(cue));
+  }
+
+  Future<void> _ensureAndPlayShape(ShapeCue cue) async {
+    final pool = await _ensureShapePool(cue);
     if (pool == null || !_audioSupported) return;
+    await _startPool(pool, volume: 0.85);
+  }
+
+  Future<void> _startPool(AudioPool pool, {double volume = 1.0}) async {
     try {
-      await pool.start(volume: 0.82);
+      await pool.start(volume: volume);
     } on MissingPluginException {
       _audioSupported = false;
     } catch (_) {
@@ -131,7 +185,18 @@ class FeedbackService {
     String assetPath, {
     int minPlayers = 1,
     int maxPlayers = 3,
-  }) async {
+  }) => _inFlight.putIfAbsent(
+    assetPath,
+    () => _loadPool(assetPath, minPlayers, maxPlayers).whenComplete(() {
+      _inFlight.remove(assetPath);
+    }),
+  );
+
+  Future<AudioPool?> _loadPool(
+    String assetPath,
+    int minPlayers,
+    int maxPlayers,
+  ) async {
     if (!_audioSupported) return null;
     final existing = _pools[assetPath];
     if (existing != null) return existing;
@@ -142,6 +207,7 @@ class FeedbackService {
         try {
           final pool = await AudioPool.createFromAsset(
             path: assetPath,
+            playerMode: PlayerMode.lowLatency,
             minPlayers: minPlayers,
             maxPlayers: maxPlayers,
           );
@@ -175,7 +241,7 @@ class FeedbackService {
       unawaited(HapticFeedback.selectionClick());
     }
     if (settings.soundEnabled) {
-      unawaited(_play(_clickAsset));
+      _play(_clickAsset);
     }
   }
 
@@ -185,7 +251,7 @@ class FeedbackService {
       unawaited(HapticFeedback.lightImpact());
     }
     if (settings.soundEnabled) {
-      unawaited(_play(_exitAsset));
+      _play(_exitAsset);
     }
   }
 
@@ -195,7 +261,7 @@ class FeedbackService {
       unawaited(HapticFeedback.mediumImpact());
     }
     if (settings.soundEnabled) {
-      unawaited(_play(_blockedAsset));
+      _play(_blockedAsset);
     }
   }
 
@@ -205,28 +271,32 @@ class FeedbackService {
       unawaited(HapticFeedback.mediumImpact());
     }
     if (settings.soundEnabled) {
-      unawaited(_play(_completeAsset));
+      _play(_completeAsset);
     }
   }
 
-  Future<void> _play(String assetPath) async {
+  void _play(String assetPath) {
     if (!_audioSupported) return;
-    final pool = _pools[assetPath] ?? await _ensurePool(assetPath);
-    if (pool == null || !_audioSupported) return;
-    try {
-      await pool.start();
-    } on MissingPluginException {
-      _audioSupported = false;
-    } catch (_) {
-      // Ignore audio errors in headless/test environments.
+    final pool = _pools[assetPath];
+    if (pool != null) {
+      unawaited(_startPool(pool));
+      return;
     }
+    unawaited(_ensureAndPlay(assetPath));
+  }
+
+  Future<void> _ensureAndPlay(String assetPath) async {
+    final pool = await _ensurePool(assetPath);
+    if (pool == null || !_audioSupported) return;
+    await _startPool(pool);
   }
 
   void dispose() {
-    if (identical(arrowBlitzButtonTapSound, _handleGlobalButtonTap)) {
+    _audioSupported = false;
+    if (identical(arrowBlitzButtonTapSound, _buttonCallback)) {
       arrowBlitzButtonTapSound = null;
     }
-    if (identical(skyLevelMapButtonTapSound, _handleGlobalButtonTap)) {
+    if (identical(skyLevelMapButtonTapSound, _buttonCallback)) {
       skyLevelMapButtonTapSound = null;
     }
     for (final pool in _pools.values) {

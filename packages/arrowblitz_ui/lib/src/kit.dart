@@ -9,7 +9,13 @@ const _clouds = AssetImage('assets/clouds.png', package: _package);
 const _tabs = AssetImage('assets/tabs.png', package: _package);
 const _art = AssetImage('assets/icons.png', package: _package);
 
-/// Load on the previous route when instant first paint is important.
+/// Start after the first rendered frame, outside all tap handlers.
+/// Leave results and tutorial art for the routes that use them.
+Future<void> precacheArrowBlitzMenu(BuildContext context) => Future.wait([
+      for (final image in [_sky, _art, _tabs]) precacheImage(image, context),
+    ]);
+
+/// Optional full warm-up for hosts that explicitly want it.
 Future<void> precacheArrowBlitz(BuildContext context) => Future.wait([
       for (final source in [
         _clouds,
@@ -55,7 +61,7 @@ class _Sprite extends StatelessWidget {
                 height: 1254,
                 child: const Image(
                   image: _art,
-                  filterQuality: FilterQuality.high,
+                  filterQuality: FilterQuality.medium,
                   excludeFromSemantics: true,
                 ),
               ),
@@ -190,31 +196,33 @@ class _Head extends StatelessWidget {
       );
     }
 
-    return Semantics(
-      label: text + gold,
-      excludeSemantics: true,
-      header: true,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: size * .125,
-            vertical: size * .104,
-          ),
-          child: Transform(
-            alignment: Alignment.center,
-            transform: Matrix4.identity()..setEntry(0, 1, slant ? -.095 : 0),
-            child: Stack(
-              clipBehavior: Clip.none,
+    return RepaintBoundary(
+      child: Semantics(
+        label: text + gold,
+        excludeSemantics: true,
+        header: true,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: size * .125,
+              vertical: size * .104,
+            ),
+            child: Transform(
               alignment: Alignment.center,
-              children: [
-                Transform.translate(
-                  offset: Offset(0, size * .060),
-                  child: layer(0),
-                ),
-                layer(1),
-                layer(2),
-              ],
+              transform: Matrix4.identity()..setEntry(0, 1, slant ? -.095 : 0),
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  Transform.translate(
+                    offset: Offset(0, size * .060),
+                    child: layer(0),
+                  ),
+                  layer(1),
+                  layer(2),
+                ],
+              ),
             ),
           ),
         ),
@@ -246,9 +254,9 @@ Widget _surface({
       borderRadius: shape,
       boxShadow: [
         BoxShadow(
-          color: const Color(0x380660b0),
-          blurRadius: lift * 2.5 + 2,
-          offset: Offset(0, lift * 1.53 + 2),
+          color: const Color(0x300660b0),
+          blurRadius: lift * 1.2,
+          offset: Offset(0, lift * 1.1 + 1),
         ),
         BoxShadow(color: Color(under), offset: Offset(0, lift)),
       ],
@@ -290,7 +298,17 @@ class _Tap extends StatefulWidget {
 }
 
 class _TapState extends State<_Tap> {
-  bool down = false;
+  int? _pointer;
+  void _release(int pointer) {
+    if (mounted && _pointer == pointer) setState(() => _pointer = null);
+  }
+
+  @override
+  void didUpdateWidget(_Tap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.go == null) _pointer = null;
+  }
+
   void _handleTap() {
     final action = widget.go;
     if (action == null) return;
@@ -300,6 +318,8 @@ class _TapState extends State<_Tap> {
 
   @override
   Widget build(BuildContext context) {
+    final down = _pointer != null;
+    final reduced = MediaQuery.disableAnimationsOf(context);
     final tap = widget.go == null ? null : _handleTap;
     return Semantics(
       label: widget.label,
@@ -308,23 +328,35 @@ class _TapState extends State<_Tap> {
       toggled: widget.toggled,
       enabled: widget.go != null,
       excludeSemantics: true,
-      child: AnimatedScale(
-        scale: down ? .969 : 1.0,
-        duration: MediaQuery.of(context).disableAnimations
-            ? Duration.zero
-            : const Duration(milliseconds: 90),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(23),
-            splashFactory: NoSplash.splashFactory,
-            highlightColor: Colors.transparent,
-            focusColor: const Color(0x50ffdf4a),
-            onHighlightChanged: (v) {
-              if (mounted && v != down) setState(() => down = v);
-            },
-            onTap: tap,
-            child: widget.child,
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        // Visual response only. InkWell remains the single action recognizer.
+        onPointerDown: (e) {
+          if (widget.go == null || _pointer != null || e.buttons != 1) return;
+          setState(() => _pointer = e.pointer);
+        },
+        onPointerUp: (e) => _release(e.pointer),
+        onPointerCancel: (e) => _release(e.pointer),
+        child: AnimatedScale(
+          scale: down ? .969 : 1.0,
+          duration: down || reduced
+              ? Duration.zero
+              : const Duration(milliseconds: 40),
+          curve: Curves.easeOut,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(23),
+              splashFactory: NoSplash.splashFactory,
+              highlightColor: Colors.transparent,
+              focusColor: const Color(0x50ffdf4a),
+              onTapCancel: () {
+                final id = _pointer;
+                if (id != null) _release(id);
+              },
+              onTap: tap,
+              child: widget.child,
+            ),
           ),
         ),
       ),
@@ -435,11 +467,13 @@ class _World extends StatelessWidget {
                           left: (w - sceneWidth) * .5,
                           width: sceneWidth,
                           height: h * drop,
-                          child: Image(
-                            image: background,
-                            excludeFromSemantics: true,
-                            fit: wide ? BoxFit.cover : BoxFit.fill,
-                            filterQuality: FilterQuality.high,
+                          child: RepaintBoundary(
+                            child: Image(
+                              image: background,
+                              excludeFromSemantics: true,
+                              fit: wide ? BoxFit.cover : BoxFit.fill,
+                              filterQuality: FilterQuality.medium,
+                            ),
                           ),
                         ),
                         if (night) const ColoredBox(color: Color(0xb4082050)),

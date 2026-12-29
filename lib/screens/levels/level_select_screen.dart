@@ -25,8 +25,14 @@ class _LevelSelectScreenState extends ConsumerState<LevelSelectScreen> {
     try {
       ref.read(levelsProvider.notifier).startLevel(levelNumber);
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => const LevelsScreen(),
+        PageRouteBuilder<void>(
+          transitionDuration: const Duration(milliseconds: 140),
+          reverseTransitionDuration: const Duration(milliseconds: 110),
+          pageBuilder: (_, _, _) => const LevelsScreen(),
+          transitionsBuilder: (_, animation, _, child) => FadeTransition(
+            opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+            child: child,
+          ),
         ),
       );
     } finally {

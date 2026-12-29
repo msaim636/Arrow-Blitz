@@ -15,7 +15,8 @@ class ShapeBoard extends StatefulWidget {
       this.arrowColors,
       this.enabled = true,
       this.night = false,
-      this.showControls = true});
+      this.showControls = true,
+      this.queueSafeFollowUp = true});
   final ShapeController controller;
   final ValueChanged<int>? onBlocked, onRemoved;
   final void Function(int index, Offset globalPosition)? onBlockedAt,
@@ -23,87 +24,136 @@ class ShapeBoard extends StatefulWidget {
   final VoidCallback? onCleared;
   final ValueChanged<ShapeCue>? onCue;
   final Map<int, Color>? arrowColors;
-  final bool enabled, night, showControls;
+  final bool enabled, night, showControls, queueSafeFollowUp;
   @override
   State<ShapeBoard> createState() => _ShapeBoardState();
 }
 
-/// Precomputed resting geometry for every arrow on a [ShapeLevel].
-/// Built once per level so animation frames never rebuild 100–250 Bezier paths.
-class _ShapeGeometry {
-  _ShapeGeometry(this.level) {
-    final w = level.w;
-    final count = level.paths.length;
-    stems = List<Path>.filled(count, Path());
-    tips = List<Path>.filled(count, Path());
-    stemLengths = List<double>.filled(count, 0);
-    for (var k = 0; k < count; k++) {
-      final a = level.paths[k];
-      if (a.length < 2) continue;
-      final step = a.last - a[a.length - 2];
-      final dir = Offset(
-        step.abs() == 1 ? step.toDouble() : 0,
-        (step ~/ w).toDouble(),
-      );
-      final perp = Offset(-dir.dy, dir.dx);
-      Offset point(int p) => Offset(p % w + .5, p ~/ w + .5);
-      final head = point(a.last);
-      final pts = <Offset>[
-        for (int j = 0; j < a.length - 1; j++) point(a[j]),
-        head - dir * .175,
-      ];
-      final stem = _buildRoundedStem(pts);
-      final base = head - dir * .243;
-      final tip = Path()
-        ..addPolygon(
-          [head + dir * .355, base + perp * .293, base - perp * .293],
-          true,
-        );
-      stems[k] = stem;
-      tips[k] = tip;
-      final metrics = stem.computeMetrics().iterator;
-      stemLengths[k] = metrics.moveNext() ? metrics.current.length : 0;
+/// Static background for shaped campaign boards, shared with the Flame view.
+/// Each tone is a single path of horizontal runs in board coordinates.
+class ShapeBackdrop {
+  ShapeBackdrop(ShapeLevel level) {
+    if (level.guide.isEmpty || level.kind == 'Grid') return;
+    _tones.addAll(List.generate(4, (_) => Path()));
+    for (var y = 0; y < level.h; y++) {
+      var x = 0;
+      while (x < level.w) {
+        final first = x;
+        final tone = level.tone(y * level.w + x);
+        do {
+          x++;
+        } while (x < level.w && level.tone(y * level.w + x) == tone);
+        if (tone < 1 || tone > 4) continue;
+        _tones[tone - 1].addRect(Rect.fromLTRB(
+          first.toDouble(), y.toDouble(), x.toDouble(), y + 1.0,
+        ));
+      }
     }
   }
 
-  final ShapeLevel level;
-  late final List<Path> stems;
-  late final List<Path> tips;
-  late final List<double> stemLengths;
-}
+  static const _day = [
+    Color(0xffeaf5ff), Color(0xffdeefff), Color(0xffd0e8ff), Color(0xffc2e0ff),
+  ];
+  static const _night = [
+    Color(0xff102a45), Color(0xff123357), Color(0xff183f68), Color(0xff1b4a76),
+  ];
+  final List<Path> _tones = [];
+  final _paint = Paint()..isAntiAlias = false;
 
-Path _buildRoundedStem(List<Offset> pts) {
-  final stem = Path()..moveTo(pts.first.dx, pts.first.dy);
-  for (int j = 1; j < pts.length - 1; j++) {
-    final mid = pts[j], u = pts[j - 1] - mid, v = pts[j + 1] - mid;
-    final r = math.min(.235, math.min(u.distance, v.distance) * .48);
-    if (r <= 0) continue;
-    final left = mid + u * (r / u.distance),
-        right = mid + v * (r / v.distance);
-    stem.lineTo(left.dx, left.dy);
-    stem.quadraticBezierTo(mid.dx, mid.dy, right.dx, right.dy);
+  void draw(Canvas canvas, {required bool night}) {
+    final palette = night ? _night : _day;
+    for (var i = 0; i < _tones.length; i++) {
+      canvas.drawPath(_tones[i], _paint..color = palette[i]);
+    }
   }
-  stem.lineTo(pts.last.dx, pts.last.dy);
-  return stem;
 }
 
-class _ShapeBoardState extends State<ShapeBoard>
-    with SingleTickerProviderStateMixin {
-  final _view = TransformationController();
-  late final _clock = AnimationController(vsync: this);
-  final _hiddenNotifier = ValueNotifier<int>(0);
-  ShapeController get model => widget.controller;
-  late _ShapeGeometry _geo = _ShapeGeometry(model.level);
-  int? _out, _bad, _lastHint;
-  Offset _lastTapGlobal = Offset.zero;
-  ShapeContact? _hit;
-  bool _entry = false, _struck = false;
-  int _epoch = 0;
-  int _hiddenVersion = 0;
+/// Geometry is expressed in board cells. Rotation and zoom only change the
+/// canvas transform. This cache is scoped to exactly one controller.
+class _Paths {
+  _Paths(this.level)
+      : _still = List<_Geometry?>.filled(level.paths.length, null);
+  final ShapeLevel level;
+  final List<_Geometry?> _still;
+  late final backdrop = ShapeBackdrop(level);
+  _Geometry? at(int k) {
+    final cached = _still[k];
+    if (cached != null) return cached;
+    final a = level.paths[k];
+    if (a.length < 2) return null;
+    return _still[k] = _Geometry.make(level, a, 0);
+  }
+}
 
-  void _bumpHidden() {
-    _hiddenVersion++;
-    _hiddenNotifier.value = _hiddenVersion;
+class _Geometry {
+  _Geometry(this.stem, this.tip);
+  final Path stem, tip;
+  late final metric = stem.computeMetrics().first;
+
+  static _Geometry make(ShapeLevel b, List<int> a, double travel) {
+    final step = a.last - a[a.length - 2];
+    final dir =
+        Offset(step.abs() == 1 ? step.toDouble() : 0, (step ~/ b.w).toDouble());
+    final perp = Offset(-dir.dy, dir.dx);
+    Offset point(int p) => Offset(p % b.w + .5, p ~/ b.w + .5);
+    final last = point(a.last);
+    final head = last + dir * travel;
+    final pts = <Offset>[];
+    if (travel < a.length - 1) {
+      final i = travel.floor();
+      pts.add(Offset.lerp(point(a[i]), point(a[i + 1]), travel - i)!);
+      for (int j = i + 1; j < a.length - 1; j++) {
+        pts.add(point(a[j]));
+      }
+    } else {
+      pts.add(last + dir * (travel - a.length + 1));
+    }
+    pts.add(head - dir * .175);
+    final stem = Path()..moveTo(pts.first.dx, pts.first.dy);
+    for (int j = 1; j < pts.length - 1; j++) {
+      final mid = pts[j], u = pts[j - 1] - mid, v = pts[j + 1] - mid;
+      final r = math.min(.235, math.min(u.distance, v.distance) * .48);
+      if (r <= 0) continue;
+      final left = mid + u * (r / u.distance),
+          right = mid + v * (r / v.distance);
+      stem.lineTo(left.dx, left.dy);
+      stem.quadraticBezierTo(mid.dx, mid.dy, right.dx, right.dy);
+    }
+    stem.lineTo(pts.last.dx, pts.last.dy);
+    final base = head - dir * .243;
+    final tip = Path()
+      ..addPolygon(
+          [head + dir * .355, base + perp * .293, base - perp * .293], true);
+    return _Geometry(stem, tip);
+  }
+}
+
+class _ShapeBoardState extends State<ShapeBoard> with TickerProviderStateMixin {
+  final _view = TransformationController();
+  late final _clock = AnimationController(vsync: this)..addListener(_tick);
+  final _exits = <int, AnimationController>{};
+  late _Paths _paths;
+  ShapeController get model => widget.controller;
+  late int _round;
+  int _epoch = 0, _revision = 0, _touches = 0;
+  int? _bad, _lastHint, _closing, _queued;
+  Offset _queuedGlobal = Offset.zero;
+  ShapeContact? _hit;
+  bool _entry = false, _struck = false, _tapOK = false;
+  Size _size = Size.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _listen();
+    _scheduleEntry();
+  }
+
+  void _listen() {
+    _paths = _Paths(model.level);
+    _round = model.round;
+    _lastHint = model.hint;
+    model.addListener(_sync);
   }
 
   void _tick() {
@@ -119,16 +169,17 @@ class _ShapeBoardState extends State<ShapeBoard>
   void _scheduleEntry() {
     if (model.restored ||
         !widget.enabled ||
-        model.remaining != model.level.paths.length) return;
+        model.remaining != model.level.paths.length) {
+      return;
+    }
     final ticket = ++_epoch;
     _entry = true;
     _clock.value = 0;
-    _bumpHidden();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted || ticket != _epoch) return;
-      if (widget.enabled) widget.onCue?.call(ShapeCue.entry);
-      if (!mounted || ticket != _epoch) return;
-      if (widget.enabled && !MediaQuery.disableAnimationsOf(context)) {
+      if (!mounted || ticket != _epoch || !_entry) return;
+      widget.onCue?.call(ShapeCue.entry);
+      if (!mounted || ticket != _epoch || !_entry) return;
+      if (!MediaQuery.disableAnimationsOf(context)) {
         _clock.duration = const Duration(milliseconds: ShapeMotion.entryMs);
         try {
           await _clock.forward(from: 0).orCancel;
@@ -136,42 +187,25 @@ class _ShapeBoardState extends State<ShapeBoard>
           return;
         }
       }
-      if (mounted && ticket == _epoch) {
-        setState(() => _entry = false);
-        _bumpHidden();
-      }
+      if (mounted && ticket == _epoch) setState(() => _entry = false);
     });
   }
 
-  late int _round;
-  Size _size = Size.zero;
-  bool _tapOK = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _clock.addListener(_tick);
-    _listen();
-    _scheduleEntry();
+  void _stopFlights() {
+    for (final f in _exits.values) {
+      f.dispose();
+    }
+    _exits.clear();
   }
 
-  void _listen() {
-    _round = model.round;
-    _lastHint = model.hint;
-    model.addListener(_sync);
-  }
-
-  void _cancel() {
+  void _cancel({bool fit = true}) {
     _epoch++;
     _clock.stop();
-    _entry = false;
+    _stopFlights();
+    _entry = _struck = _tapOK = false;
     _hit = null;
-    _struck = false;
-    _out = null;
-    _bad = null;
-    _tapOK = false;
-    _view.value = Matrix4.identity();
-    _bumpHidden();
+    _bad = _closing = _queued = null;
+    if (fit) _view.value = Matrix4.identity();
   }
 
   void _sync() {
@@ -180,9 +214,18 @@ class _ShapeBoardState extends State<ShapeBoard>
       _cancel();
       _scheduleEntry();
     }
-    if (model.hint != null && _lastHint != model.hint) _zoom(1, fit: true);
+    if (model.hint != null && _lastHint != model.hint) {
+      if (_entry) _skipEntry();
+      _zoom(1, fit: true);
+    }
     _lastHint = model.hint;
-    _bumpHidden();
+    if (mounted) setState(() => _revision++);
+  }
+
+  void _skipEntry() {
+    _epoch++;
+    _entry = false;
+    _clock.stop();
   }
 
   @override
@@ -190,24 +233,21 @@ class _ShapeBoardState extends State<ShapeBoard>
     super.didUpdateWidget(old);
     if (old.controller != model) {
       old.controller.removeListener(_sync);
-      _geo = _ShapeGeometry(model.level);
       _cancel();
       _listen();
       _scheduleEntry();
     } else if (!widget.enabled && old.enabled) {
-      _cancel();
-    } else if (old.night != widget.night ||
-        old.arrowColors != widget.arrowColors) {
-      _bumpHidden();
+      _cancel(fit: false);
     }
   }
 
   @override
   void dispose() {
+    _epoch++;
     model.removeListener(_sync);
+    _stopFlights();
     _clock.dispose();
     _view.dispose();
-    _hiddenNotifier.dispose();
     super.dispose();
   }
 
@@ -223,72 +263,126 @@ class _ShapeBoardState extends State<ShapeBoard>
       ..scaleByDouble(z, z, 1.0, 1.0);
   }
 
-  /// Immediately commits an already-exiting arrow so rapid consecutive taps
-  /// feel crisp and responsive instead of being ignored.
-  bool _commitPendingExit() {
-    final exiting = _out;
-    if (exiting == null) return false;
-    final exitPos = _lastTapGlobal;
-    _epoch++;
-    _clock.stop();
-    _out = null;
-    final result = model.tryArrow(exiting);
-    if (result == ShapeMove.removed || result == ShapeMove.cleared) {
-      widget.onRemoved?.call(exiting);
-      widget.onRemovedAt?.call(exiting, exitPos);
-      if (result == ShapeMove.cleared && mounted) {
-        widget.onCue?.call(ShapeCue.clear);
-        widget.onCleared?.call();
-        return true;
-      }
-    }
-    _bumpHidden();
-    return false;
-  }
-
-  Future<void> _tap(Offset p, Offset globalPos) async {
-    if (!widget.enabled || !_tapOK) return;
-    // Allow snappy chaining of free exits without locking the player out.
-    if (_out != null) {
-      if (_commitPendingExit()) return;
-    }
-    if (_entry || _bad != null || _clock.isAnimating) return;
-
+  // A resolved tap is already disambiguated from a pinch or a drag.
+  void _tap(Offset p, Offset globalPos) {
+    if (!widget.enabled || !_tapOK || _closing != null || _size.isEmpty) return;
     final fit = _Fit(model.level, _size);
     final t = (p - fit.origin) / fit.cell;
     final k = model.ownerAt(t.dx.floor(), t.dy.floor());
     if (k == null) return;
-    final hit = model.contact(k);
     final path = model.level.paths[k];
     if (path.length < 2) return;
-    final p0 = path.last, w = model.level.w;
-    final d = p0 - path[path.length - 2];
-    final steps = d == 1
-        ? w - p0 % w
-        : d == -1
-            ? p0 % w + 1
-            : d == w
-                ? model.level.h - p0 ~/ w
-                : p0 ~/ w + 1;
-    final ms = hit == null
-        ? ShapeMotion.exitMs(steps + path.length)
-        : ShapeMotion.blocked(hit.steps);
-    final ticket = ++_epoch;
-    _clock.value = 0;
-    _lastTapGlobal = globalPos;
-    _hit = hit;
-    _struck = false;
-    if (hit == null) {
-      _out = k;
-    } else {
-      _bad = k;
+    if (_entry) {
+      final visible =
+          ShapeMotion.reveal(model.level, path, _clock.value) >= .72;
+      setState(_skipEntry);
+      // A hidden arrow may skip the reveal, but cannot cost a surprise life.
+      if (!visible && !model.isFree(k)) return;
     }
-    _bumpHidden();
+    if (_queued != null) return;
+    if (_bad != null) {
+      // Keep a single safe intent across the short collision, never an
+      // automatic second penalty. Show its highlight immediately.
+      if (widget.queueSafeFollowUp && k != _bad && model.isFree(k)) {
+        setState(() {
+          _queued = k;
+          _queuedGlobal = globalPos;
+        });
+      }
+      return;
+    }
+    _accept(k, globalPos);
+  }
 
-    if (hit == null) widget.onCue?.call(ShapeCue.slide);
-    if (!mounted || ticket != _epoch) return;
-    if (!MediaQuery.disableAnimationsOf(context)) {
-      _clock.duration = Duration(milliseconds: ms);
+  void _accept(int k, Offset globalPos) {
+    if (!widget.enabled || !model.active(k) || _closing != null) return;
+    final path = model.level.paths[k];
+    if (path.length < 2) return;
+    final hit = model.contact(k);
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    if (hit != null) {
+      _bounce(k, hit, reduce, globalPos);
+      return;
+    }
+    final ticket = _epoch;
+    widget.onCue?.call(ShapeCue.slide);
+    if (!mounted || ticket != _epoch || !model.isFree(k)) return;
+    final last = model.remaining == 1;
+    if (last) _closing = k;
+    if (!reduce) {
+      final p0 = path.last, w = model.level.w;
+      final d = p0 - path[path.length - 2];
+      final steps = d == 1
+          ? w - p0 % w
+          : d == -1
+              ? p0 % w + 1
+              : d == w
+                  ? model.level.h - p0 ~/ w
+                  : p0 ~/ w + 1;
+      final flight = AnimationController(
+        vsync: this,
+        duration:
+            Duration(milliseconds: ShapeMotion.exitMs(steps + path.length)),
+      );
+      setState(() => _exits[k] = flight);
+      _animateExit(k, flight, ticket, globalPos);
+    }
+    // Unlock the next arrow immediately. Only the final removal waits,
+    // so hosts watching "cleared" cannot open results over moving tails.
+    if (!last) {
+      _commit(k, ticket, globalPos);
+    } else if (_exits.isEmpty) {
+      _closing = null;
+      _commit(k, ticket, globalPos);
+    } else if (reduce) {
+      setState(() {});
+    }
+  }
+
+  void _commit(int k, int ticket, Offset globalPos) {
+    if (!mounted || ticket != _epoch || !widget.enabled || !model.isFree(k)) {
+      return;
+    }
+    final result = model.tryArrow(k);
+    if (result != ShapeMove.removed && result != ShapeMove.cleared) return;
+    widget.onRemoved?.call(k);
+    widget.onRemovedAt?.call(k, globalPos);
+    if (result == ShapeMove.cleared && mounted && ticket == _epoch) {
+      widget.onCue?.call(ShapeCue.clear);
+      if (mounted && ticket == _epoch) widget.onCleared?.call();
+    }
+  }
+
+  Future<void> _animateExit(
+      int k, AnimationController f, int ticket, Offset globalPos) async {
+    try {
+      await f.forward().orCancel;
+    } on scheduler.TickerCanceled {
+      return;
+    }
+    if (!mounted || ticket != _epoch || _exits[k] != f) return;
+    setState(() {
+      _exits.remove(k);
+      f.dispose();
+    });
+    final last = _closing;
+    if (last != null && _exits.isEmpty) {
+      _closing = null;
+      _commit(last, ticket, globalPos);
+    }
+  }
+
+  Future<void> _bounce(
+      int k, ShapeContact hit, bool reduce, Offset globalPos) async {
+    final ticket = _epoch;
+    _clock.value = 0;
+    setState(() {
+      _hit = hit;
+      _bad = k;
+      _struck = false;
+    });
+    if (!reduce) {
+      _clock.duration = Duration(milliseconds: ShapeMotion.blocked(hit.steps));
       try {
         await _clock.forward(from: 0).orCancel;
       } on scheduler.TickerCanceled {
@@ -299,29 +393,26 @@ class _ShapeBoardState extends State<ShapeBoard>
     }
     if (!mounted || ticket != _epoch || !widget.enabled) return;
     _tick();
-    _out = null;
-    _bad = null;
-    _hit = null;
-    if (hit != null) {
-      if (model.active(k) &&
-          model.contact(k)?.owner == hit.owner &&
-          model.tryArrow(k) == ShapeMove.blocked) {
-        widget.onBlocked?.call(k);
-        widget.onBlockedAt?.call(k, globalPos);
-      }
-      _bumpHidden();
-      return;
+    if (!mounted || ticket != _epoch) return;
+    setState(() {
+      _bad = null;
+      _hit = null;
+    });
+    if (model.active(k) &&
+        model.contact(k)?.owner == hit.owner &&
+        model.tryArrow(k) == ShapeMove.blocked) {
+      widget.onBlocked?.call(k);
+      widget.onBlockedAt?.call(k, globalPos);
     }
-    final result = model.tryArrow(k);
-    if (result == ShapeMove.removed || result == ShapeMove.cleared) {
-      widget.onRemoved?.call(k);
-      widget.onRemovedAt?.call(k, globalPos);
-      if (result == ShapeMove.cleared && mounted && ticket == _epoch) {
-        widget.onCue?.call(ShapeCue.clear);
-        widget.onCleared?.call();
-      }
-    }
-    _bumpHidden();
+    if (_queued == null || !mounted || ticket != _epoch) return;
+    // Let the host render a possible last-heart loss before consuming input.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ticket != _epoch || !widget.enabled) return;
+      final next = _queued;
+      final nextPos = _queuedGlobal;
+      setState(() => _queued = null);
+      if (next != null && model.isFree(next)) _accept(next, nextPos);
+    });
   }
 
   @override
@@ -347,43 +438,44 @@ class _ShapeBoardState extends State<ShapeBoard>
               key: const ValueKey('shape-grid'),
               behavior: HitTestBehavior.opaque,
               onTapUp: (d) => _tap(d.localPosition, d.globalPosition),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // Cached static layer: never repaints during slide/return/entry frames.
-                  RepaintBoundary(
-                    child: CustomPaint(
-                      painter: _StaticShapePainter(
-                        model: model,
-                        geo: _geo,
-                        repaint: _hiddenNotifier,
-                        getHidden: () => _entry ? -1 : (_out ?? _bad),
-                        isEntry: () => _entry,
-                        night: widget.night,
-                        arrowColors: widget.arrowColors,
-                      ),
-                      size: _size,
+              child: Stack(fit: StackFit.expand, children: [
+                RepaintBoundary(
+                  child: CustomPaint(
+                    key: const ValueKey('shape-still'),
+                    painter: _RestPainter(
+                      model,
+                      _paths,
+                      _revision,
+                      widget.night,
+                      _entry,
+                      _bad,
+                      _closing,
+                      _queued,
+                      widget.arrowColors,
                     ),
                   ),
-                  // Lightweight active layer: draws only the moving arrow or entry wave.
-                  RepaintBoundary(
-                    child: CustomPaint(
-                      painter: _ActiveShapePainter(
-                        model: model,
-                        geo: _geo,
-                        clock: _clock,
-                        getEntry: () => _entry,
-                        getOut: () => _out,
-                        getBad: () => _bad,
-                        getHit: () => _hit,
-                        night: widget.night,
-                        arrowColors: widget.arrowColors,
+                ),
+                if (_entry || _bad != null || _exits.isNotEmpty)
+                  IgnorePointer(
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        key: const ValueKey('shape-motion'),
+                        willChange: true,
+                        painter: _MovingPainter(
+                          model,
+                          _paths,
+                          _clock,
+                          widget.night,
+                          _entry,
+                          _bad,
+                          _hit,
+                          Map<int, Animation<double>>.of(_exits),
+                          widget.arrowColors,
+                        ),
                       ),
-                      size: _size,
                     ),
                   ),
-                ],
-              ),
+              ]),
             ),
           ));
     });
@@ -420,210 +512,185 @@ class _ShapeBoardState extends State<ShapeBoard>
           ])),
     ]);
   }
-
-  int _touches = 0;
 }
 
 class _Fit {
   _Fit(ShapeLevel b, Size s) {
-    cell = math.min(s.width / (b.w + .9), s.height / (b.h + .9));
+    cell = b.boardScale *
+        math.min(s.width / (b.w + .9), s.height / (b.h + .9));
     origin = Offset((s.width - cell * b.w) / 2, (s.height - cell * b.h) / 2);
   }
   late final double cell;
   late final Offset origin;
 }
 
-Color _arrowColor({
-  required int k,
-  required ShapeController model,
-  required bool night,
-  required Map<int, Color>? arrowColors,
-  bool forceRed = false,
-}) {
-  final ink = night ? const Color(0xffe5f2ff) : Colors.black;
-  final red = night ? const Color(0xffff7584) : const Color(0xffe53850);
-  if (model.hint == k) return const Color(0xff0079ff);
-  if (forceRed || model.isRed(k)) return red;
-  return arrowColors?[k] ?? ink;
-}
-
-class _StaticShapePainter extends CustomPainter {
-  _StaticShapePainter({
-    required this.model,
-    required this.geo,
-    required Listenable repaint,
-    required this.getHidden,
-    required this.isEntry,
-    required this.night,
-    required this.arrowColors,
-  }) : super(repaint: repaint);
-
+abstract class _Layer extends CustomPainter {
+  _Layer(this.model, this.paths, this.night, this.arrowColors,
+      {super.repaint});
   final ShapeController model;
-  final _ShapeGeometry geo;
-  final int? Function() getHidden;
-  final bool Function() isEntry;
+  final _Paths paths;
   final bool night;
   final Map<int, Color>? arrowColors;
+  Color get ink => night ? const Color(0xffe5f2ff) : model.level.guide.isEmpty
+      ? Colors.black : const Color(0xff0b2048);
+  Color get red => night ? const Color(0xffff7584) : const Color(0xffe53850);
+  final brush = Paint()
+    ..strokeJoin = StrokeJoin.round
+    ..strokeCap = StrokeCap.round;
 
-  @override
-  void paint(Canvas c, Size size) {
-    if (size.isEmpty) return;
-    final b = model.level, fit = _Fit(b, size);
-    final hideAll = isEntry();
-    final hidden = getHidden();
+  Color colorFor(int k, {bool hint = false, bool forceRed = false}) {
+    if (hint) return const Color(0xff0079ff);
+    if (forceRed || model.isRed(k)) return red;
+    return arrowColors?[k] ?? ink;
+  }
+
+  void draw(Canvas c, _Geometry shape, Color color,
+      {bool hint = false, double reveal = 1.0}) {
+    final stem = shape.stem, tip = shape.tip;
+    brush.style = PaintingStyle.stroke;
+    if (reveal < 1) {
+      final metric = shape.metric;
+      brush.color = color;
+      c.drawPath(metric.extractPath(0, metric.length * reveal),
+          brush..strokeWidth = .237);
+      if (reveal > .72) {
+        brush.color = color.withAlpha((((reveal - .72) / .28) * 255).round());
+        c.drawPath(tip, brush..strokeWidth = .052);
+        c.drawPath(tip, brush..style = PaintingStyle.fill);
+      }
+      return;
+    }
+    if (hint) {
+      brush.color = const Color(0xffffcf32);
+      c.drawPath(stem, brush..strokeWidth = .78);
+      c.drawPath(tip, brush..strokeWidth = .43);
+    }
+    brush.color = color;
+    c.drawPath(stem, brush..strokeWidth = .237);
+    c.drawPath(tip, brush..strokeWidth = .052);
+    c.drawPath(tip, brush..style = PaintingStyle.fill);
+  }
+
+  _Fit start(Canvas c, Size size) {
+    final fit = _Fit(model.level, size);
     c.save();
     c.clipRect(Offset.zero & size);
     c.translate(fit.origin.dx, fit.origin.dy);
     c.scale(fit.cell);
-    final dots = Paint()
-      ..color = night ? const Color(0xff36547d) : const Color(0xffbed0e8);
-    final brush = Paint()
-      ..strokeJoin = StrokeJoin.round
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
+    return fit;
+  }
+}
 
-    for (int k = 0; k < b.paths.length; k++) {
-      final a = b.paths[k];
-      if (!model.active(k)) {
-        for (final p in a) {
-          c.drawCircle(Offset(p % b.w + .5, p ~/ b.w + .5), .06, dots);
+// No clock listener here. A HUD-only rebuild compares immutable values,
+// including revision, instead of comparing a mutable model with itself.
+class _RestPainter extends _Layer {
+  _RestPainter(
+      ShapeController model,
+      _Paths paths,
+      this.revision,
+      bool night,
+      this.entry,
+      this.bad,
+      this.closing,
+      this.queued,
+      Map<int, Color>? arrowColors)
+      : super(model, paths, night, arrowColors);
+  final int revision;
+  final int? bad, closing, queued;
+  final bool entry;
+
+  @override
+  void paint(Canvas c, Size size) {
+    if (size.isEmpty) return;
+    final b = model.level;
+    start(c, size);
+    paths.backdrop.draw(c, night: night);
+    if (!entry) {
+      final dots = Paint()
+        ..color = night ? const Color(0xff36547d) : const Color(0xffbed0e8);
+      for (var k = 0; k < b.paths.length; k++) {
+        if (k == bad || k == closing) continue;
+        final a = b.paths[k];
+        if (!model.active(k)) {
+          for (final p in a) {
+            c.drawCircle(Offset(p % b.w + .5, p ~/ b.w + .5), .06, dots);
+          }
+          continue;
         }
-        continue;
+        final shape = paths.at(k);
+        if (shape == null) continue;
+        final hint = model.hint == k || queued == k;
+        draw(c, shape, colorFor(k, hint: hint), hint: hint);
       }
-      if (hideAll || k == hidden) continue;
-      final hint = model.hint == k;
-      final color = _arrowColor(
-        k: k,
-        model: model,
-        night: night,
-        arrowColors: arrowColors,
-      );
-      final stem = geo.stems[k];
-      final tip = geo.tips[k];
-      if (hint) {
-        brush.style = PaintingStyle.stroke;
-        brush.color = const Color(0xffffcf32);
-        c.drawPath(stem, brush..strokeWidth = .78);
-        c.drawPath(tip, brush..strokeWidth = .43);
-      }
-      brush.style = PaintingStyle.stroke;
-      brush.color = color;
-      c.drawPath(stem, brush..strokeWidth = .237);
-      c.drawPath(tip, brush..strokeWidth = .052);
-      brush.style = PaintingStyle.fill;
-      c.drawPath(tip, brush);
     }
     c.restore();
   }
 
   @override
-  bool shouldRepaint(_StaticShapePainter old) =>
-      old.model != model ||
-      old.geo != geo ||
+  bool shouldRepaint(_RestPainter old) =>
+      old.paths != paths ||
+      old.revision != revision ||
       old.night != night ||
+      old.entry != entry ||
+      old.bad != bad ||
+      old.closing != closing ||
+      old.queued != queued ||
       old.arrowColors != arrowColors;
 }
 
-class _ActiveShapePainter extends CustomPainter {
-  _ActiveShapePainter({
-    required this.model,
-    required this.geo,
-    required this.clock,
-    required this.getEntry,
-    required this.getOut,
-    required this.getBad,
-    required this.getHit,
-    required this.night,
-    required this.arrowColors,
-  }) : super(repaint: clock);
-
-  final ShapeController model;
-  final _ShapeGeometry geo;
+class _MovingPainter extends _Layer {
+  _MovingPainter(
+      ShapeController model,
+      _Paths paths,
+      this.clock,
+      bool night,
+      this.entry,
+      this.bad,
+      this.hit,
+      this.exits,
+      Map<int, Color>? arrowColors)
+      : super(model, paths, night, arrowColors,
+            repaint: Listenable.merge([
+              if (entry || bad != null) clock,
+              ...exits.values,
+            ]));
   final Animation<double> clock;
-  final bool Function() getEntry;
-  final int? Function() getOut, getBad;
-  final ShapeContact? Function() getHit;
-  final bool night;
-  final Map<int, Color>? arrowColors;
+  final bool entry;
+  final int? bad;
+  final ShapeContact? hit;
+  final Map<int, Animation<double>> exits;
 
   @override
   void paint(Canvas c, Size size) {
     if (size.isEmpty) return;
-    final entry = getEntry();
-    final out = getOut();
-    final bad = getBad();
-    final hit = getHit();
-    if (!entry && out == null && (bad == null || hit == null)) return;
-
-    final b = model.level, fit = _Fit(b, size);
-    c.save();
-    c.clipRect(Offset.zero & size);
-    c.translate(fit.origin.dx, fit.origin.dy);
-    c.scale(fit.cell);
-
-    final brush = Paint()
-      ..strokeJoin = StrokeJoin.round
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-
+    final b = model.level, fit = start(c, size);
     if (entry) {
       for (int k = 0; k < b.paths.length; k++) {
         if (!model.active(k)) continue;
-        final a = b.paths[k];
-        final f = ShapeMotion.reveal(b, a, clock.value);
-        if (f <= 0) continue;
-        final color = _arrowColor(
-          k: k,
-          model: model,
-          night: night,
-          arrowColors: arrowColors,
-        );
-        if (f >= 1) {
-          brush.style = PaintingStyle.stroke;
-          brush.color = color;
-          c.drawPath(geo.stems[k], brush..strokeWidth = .237);
-          c.drawPath(geo.tips[k], brush..strokeWidth = .052);
-          brush.style = PaintingStyle.fill;
-          c.drawPath(geo.tips[k], brush);
-        } else {
-          final len = geo.stemLengths[k];
-          final metric = geo.stems[k].computeMetrics().first;
-          brush.style = PaintingStyle.stroke;
-          brush.color = color;
-          c.drawPath(
-            metric.extractPath(0, len * f),
-            brush..strokeWidth = .237,
-          );
-          if (f > .72) {
-            final tipColor =
-                color.withAlpha((((f - .72) / .28) * 255).round());
-            brush.color = tipColor;
-            c.drawPath(geo.tips[k], brush..strokeWidth = .052);
-            brush.style = PaintingStyle.fill;
-            c.drawPath(geo.tips[k], brush);
-          }
-        }
+        final shape = paths.at(k);
+        if (shape == null) continue;
+        final f = ShapeMotion.reveal(b, b.paths[k], clock.value);
+        if (f > 0) draw(c, shape, colorFor(k), reveal: f);
       }
-      c.restore();
-      return;
     }
-
     if (bad != null && hit != null) {
-      final h = hit;
-      final time = clock.value * ShapeMotion.blocked(h.steps);
-      final atImpact = time >= ShapeMotion.approach(h.steps);
-      final color = _arrowColor(
-        k: bad,
-        model: model,
-        night: night,
-        arrowColors: arrowColors,
-        forceRed: atImpact,
-      );
-      _drawMoving(c, b, b.paths[bad], color, ShapeMotion.displacement(h, time));
+      final a = b.paths[bad!];
+      if (a.length >= 2) {
+        final h = hit!;
+        final time = clock.value * ShapeMotion.blocked(h.steps);
+        final atImpact = time >= ShapeMotion.approach(h.steps);
+        final travel = ShapeMotion.displacement(h, time);
+        draw(
+          c,
+          _Geometry.make(b, a, travel),
+          colorFor(bad!, forceRed: atImpact),
+        );
+      }
     }
-
-    if (out != null) {
-      final a = b.paths[out], step = a.last - a[a.length - 2];
+    for (final e in exits.entries) {
+      final a = b.paths[e.key];
+      if (a.length < 2) continue;
+      final step = a.last - a[a.length - 2];
       final p = Offset(a.last % b.w + .5, a.last ~/ b.w + .5);
       final x = p.dx + fit.origin.dx / fit.cell;
       final y = p.dy + fit.origin.dy / fit.cell;
@@ -634,67 +701,26 @@ class _ActiveShapePainter extends CustomPainter {
               : step > 0
                   ? size.height / fit.cell - y
                   : y;
-      final t = clock.value;
-      _drawMoving(
+      final t = e.value.value;
+      final travel = (edge + a.length) * t * (.36 + .64 * t);
+      draw(
         c,
-        b,
-        a,
-        arrowColors?[out] ?? const Color(0xff008aff),
-        (edge + a.length) * t * (.36 + .64 * t),
+        _Geometry.make(b, a, travel),
+        arrowColors?[e.key] ?? const Color(0xff008aff),
       );
     }
-
     c.restore();
   }
 
-  void _drawMoving(
-    Canvas c,
-    ShapeLevel b,
-    List<int> a,
-    Color color,
-    double travel,
-  ) {
-    final step = a.last - a[a.length - 2];
-    final dir = Offset(
-      step.abs() == 1 ? step.toDouble() : 0,
-      (step ~/ b.w).toDouble(),
-    );
-    final perp = Offset(-dir.dy, dir.dx);
-    Offset point(int p) => Offset(p % b.w + .5, p ~/ b.w + .5);
-    final last = point(a.last);
-    final head = last + dir * travel;
-    final pts = <Offset>[];
-    if (travel < a.length - 1) {
-      final i = travel.floor();
-      pts.add(Offset.lerp(point(a[i]), point(a[i + 1]), travel - i)!);
-      for (int j = i + 1; j < a.length - 1; j++) {
-        pts.add(point(a[j]));
-      }
-    } else {
-      pts.add(last + dir * (travel - a.length + 1));
-    }
-    pts.add(head - dir * .175);
-    final stem = _buildRoundedStem(pts);
-    final base = head - dir * .243;
-    final tip = Path()
-      ..addPolygon(
-        [head + dir * .355, base + perp * .293, base - perp * .293],
-        true,
-      );
-    final brush = Paint()
-      ..color = color
-      ..strokeJoin = StrokeJoin.round
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    c.drawPath(stem, brush..strokeWidth = .237);
-    c.drawPath(tip, brush..strokeWidth = .052);
-    c.drawPath(tip, brush..style = PaintingStyle.fill);
-  }
-
   @override
-  bool shouldRepaint(_ActiveShapePainter old) =>
-      old.model != model ||
-      old.geo != geo ||
+  bool shouldRepaint(_MovingPainter old) =>
+      old.paths != paths ||
       old.night != night ||
-      old.arrowColors != arrowColors;
+      old.entry != entry ||
+      old.bad != bad ||
+      old.hit != hit ||
+      old.clock != clock ||
+      old.arrowColors != arrowColors ||
+      old.exits.length != exits.length ||
+      exits.entries.any((e) => old.exits[e.key] != e.value);
 }

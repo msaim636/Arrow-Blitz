@@ -11,22 +11,30 @@ void main() {
 
   test('Names, difficulty and number boundaries match the campaign', () {
     expect(ShapePack.count, 300);
-    expect(pack.level(1).name, 'First Steps');
-    expect(pack.level(1).paths.length, 10);
-    expect(pack.level(20).difficulty, 'Easy');
-    expect(pack.level(21).difficulty, 'Normal');
-    expect(pack.level(30).difficulty, 'Normal');
-    expect(pack.level(31).difficulty, 'Intermediate');
-    expect(pack.level(50).difficulty, 'Intermediate');
-    expect(pack.level(50).name, 'Sky Summit');
-    expect(pack.level(50).paths.length, 87);
-    expect(pack.level(50).previousId, isNull);
-    expect(pack.level(51).name, 'Fox');
-    expect(pack.level(51).difficulty, 'Expert');
-    expect(pack.level(51).paths.length, 101);
-    expect(pack.level(250).name, 'Six Moons');
-    expect(pack.level(251).name, 'Spider');
+    expect(pack.level(1).paths.length, 4);
+    expect(pack.level(2).paths.length, 6);
+    expect(pack.level(3).paths.length, 10);
+    expect(pack.level(3).boardScale, greaterThan(pack.level(2).boardScale));
+    for (final b in pack.levels) {
+      if (b.id >= 4) expect(b.boardScale, 1.0);
+      if (b.id <= 7) expect(b.kind, 'Grid');
+      if (b.id >= 8 && b.id <= 50) {
+        expect(b.kind, isNot('Grid'));
+        expect(b.w, greaterThanOrEqualTo(13));
+        expect(b.h, greaterThanOrEqualTo(14));
+      }
+    }
+    expect(pack.level(7).difficulty, 'Easy');
+    expect(pack.level(8).name, 'Heart');
+    expect(pack.level(50).difficulty, 'Easy+');
+    expect(pack.level(50).name, 'Castle');
+    expect(pack.level(51).name, 'Wolf');
+    expect(pack.level(51).difficulty, 'Intermediate');
     expect(pack.level(300).name, 'Sky Mandala');
+    expect(pack.level(300).difficulty, 'Extreme');
+    expect(ShapeLevel.fromBoard(
+      id: 1, w: 2, h: 2, paths: const [[0, 1], [3, 2]],
+    ).boardScale, 1.0);
     expect(() => pack.level(301), throwsRangeError);
     final copy = jsonDecode(text) as Map<String, dynamic>;
     copy['pack'] = ShapePack.previousVersion;
@@ -59,36 +67,19 @@ void main() {
     expect(() => ShapeSaveMap('sky-rapid-1'), throwsFormatException);
   });
 
-  test('Resume each previous board. Ignore foreign or invalid histories', () {
-    for (int id = 1; id <= 250; id++) {
-      final model = ShapeController(pack.level(id + 50));
-      final move = model.moves.first;
-      final legacy = <String, dynamic>{
-        'level': id,
-        'pack': ShapePack.previousVersion,
-        'removed': [move],
-        'lives': 2,
-      };
-      final migrated = old.snapshot(pack, legacy)!;
-      expect(migrated['level'], id + 50);
-      expect(migrated['lives'], 2);
-      expect(migrated['pack'], ShapePack.version);
-      expect(legacy['level'], id);
-      expect(current.snapshot(pack, migrated), migrated);
-      expect(old.snapshot(pack, migrated), isNull);
-      expect(model.restore(legacy), isFalse);
-      expect(model.restore(migrated), isTrue);
-      expect(model.active(move), isFalse);
-      model.dispose();
+  test('Reject old histories even when indexes coincidentally fit', () {
+    for (final v in {ShapePack.previousVersion, ...ShapePack.previous300}) {
+      final map = ShapeSaveMap(v);
+      for (final n in [1, 50, 51, 250]) {
+        expect(map.snapshot(pack, {
+          'pack': v, 'level': n, 'removed': <int>[],
+        }), isNull);
+      }
     }
-    final bad = <String, dynamic>{
-      'pack': ShapePack.previousVersion,
-      'level': 1,
-      'removed': [9999],
-    };
-    expect(old.snapshot(pack, bad), isNull);
-    expect(old.snapshot(pack, {...bad, 'level': 251}), isNull);
-    expect(old.snapshot(pack, {...bad, 'pack': 'sky-rapid-1'}), isNull);
-    expect(old.snapshot(pack, {...bad, 'removed': ['1']}), isNull);
+    final model = ShapeController(pack.level(51));
+    model.tryArrow(model.moves.first);
+    final saved = model.snapshot();
+    expect(current.snapshot(pack, saved), saved);
+    model.dispose();
   });
 }

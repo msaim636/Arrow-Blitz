@@ -74,38 +74,21 @@ class _ArrowBlitzHomeState extends State<ArrowBlitzHome> {
                 MediaQuery(
                     data:
                         media.copyWith(padding: safe.copyWith(bottom: bottom)),
-                    child: AnimatedSwitcher(
-                      duration: media.disableAnimations
-                          ? Duration.zero
-                          : const Duration(milliseconds: 240),
-                      switchInCurve: Curves.easeOutCubic,
-                      transitionBuilder: (child, anim) {
-                        if (child.key == ValueKey(_tab)) {
-                          return FadeTransition(
-                            opacity: anim,
-                            child: RepaintBoundary(child: child),
-                          );
-                        }
-                        return RepaintBoundary(child: child);
-                      },
-                      layoutBuilder: (active, old) => Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            for (final item in old) IgnorePointer(child: item),
-                            if (active != null) active
-                          ]),
-                      child: KeyedSubtree(key: ValueKey(_tab), child: body),
-                    )),
+                    // Switch the page in one build. Keep the selection animation
+                    // on the small bar without stacking two full-screen scenes.
+                    child: KeyedSubtree(key: ValueKey(_tab), child: body)),
                 Positioned(
                     bottom: offset,
                     left:
                         safe.left + (c.maxWidth - safe.horizontal - width) * .5,
                     width: width,
                     height: barHeight,
-                    child: ArrowBlitzBottomBar(
-                        selected: _tab,
-                        onSelected: _select,
-                        night: widget.night)),
+                    child: RepaintBoundary(
+                      child: ArrowBlitzBottomBar(
+                          selected: _tab,
+                          onSelected: _select,
+                          night: widget.night),
+                    )),
               ]);
             })));
   }
@@ -162,7 +145,8 @@ class _Start extends StatelessWidget {
                   key: const ValueKey('ab-play'),
                   label: 'Play',
                   go: onPlay,
-                  child: _PlayButton(scale: math.max(.68, spread)))),
+                  child: RepaintBoundary(
+                      child: _PlayButton(scale: math.max(.68, spread))))),
         ]);
       }));
 }
@@ -270,7 +254,7 @@ class ArrowBlitzBottomBar extends StatelessWidget {
     final label = labels[item.index], chosen = selected == item;
     final duration = MediaQuery.of(context).disableAnimations
         ? Duration.zero
-        : const Duration(milliseconds: 160);
+        : const Duration(milliseconds: 100);
     return Semantics(
         selected: chosen,
         container: true,
@@ -279,15 +263,13 @@ class ArrowBlitzBottomBar extends StatelessWidget {
             label: label,
             go: () => onSelected(item),
             child: Stack(fit: StackFit.expand, children: [
-              AnimatedOpacity(
-                  opacity: chosen ? 1 : 0,
-                  duration: duration,
-                  child: _surface(
-                      tint: _Tint.blue,
-                      lift: 1.7 * unit,
-                      border: 1.0 * unit,
-                      radius: 25 * unit,
-                      child: const SizedBox.expand())),
+              if (chosen)
+                _surface(
+                    tint: _Tint.blue,
+                    lift: 1.7 * unit,
+                    border: 1.0 * unit,
+                    radius: 25 * unit,
+                    child: const SizedBox.expand()),
               Center(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                 SizedBox.square(

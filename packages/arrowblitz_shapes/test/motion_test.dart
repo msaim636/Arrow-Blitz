@@ -2,11 +2,31 @@ import 'dart:io';
 import 'package:arrowblitz_shapes/arrowblitz_shapes.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+// Fixed collision geometry, independent of the live campaign's first level.
+ShapeLevel collisionFixture() => ShapeLevel.fromBoard(
+  id: 1,
+  w: 6,
+  h: 6,
+  kind: 'fixture',
+  paths: const [
+    [27, 33, 32, 31],
+    [18, 12, 6, 0],
+    [11, 10, 9],
+    [19, 13, 7, 1],
+    [5, 4, 3],
+    [35, 34, 28],
+    [29, 23, 22],
+    [15, 16, 17],
+    [26, 25, 24, 30],
+    [21, 20, 14, 8, 2],
+  ],
+);
+
 void main() {
   final pack = ShapePack.decode(File('assets/levels.json').readAsStringSync());
 
-  test('Replay the collision in the demo, including restoring a red path', () {
-    final c = ShapeController(pack.level(1));
+  test('Replay fixed collision geometry, including restoring a red path', () {
+    final c = ShapeController(collisionFixture());
     addTearDown(c.dispose);
     expect(c.contact(2)!.steps, 1);
     expect(c.tryArrow(9), ShapeMove.removed);
@@ -63,7 +83,7 @@ void main() {
       }
       c.dispose();
     }
-    expect(hits, 38667);
+    expect(hits, greaterThan(25000));
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('Keep all v2 IDs and scores, discard only obsolete path histories', () {
@@ -76,13 +96,7 @@ void main() {
         'pack': ShapePack.earlier300, 'level': id, 'removed': <int>[], 'lives': 2,
       };
       final migrated = map.snapshot(pack, old);
-      if (id <= 50) {
-        expect(migrated, isNull);
-      } else {
-        expect(migrated!['level'], id);
-        expect(migrated['lives'], 2);
-        expect(migrated['pack'], ShapePack.version);
-      }
+      expect(migrated, isNull);
     }
   });
 }

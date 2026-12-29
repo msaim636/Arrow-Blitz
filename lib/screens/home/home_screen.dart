@@ -19,89 +19,128 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   bool _precached = false;
+  bool _navigatingLevels = false;
+  bool _navigatingRapid = false;
+  bool _navigatingTutorial = false;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_precached) {
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _precached) return;
       _precached = true;
-      precacheArrowBlitz(context);
+      precacheArrowBlitzMenu(context).catchError((_) {});
+    });
+  }
+
+  Future<void> _openLevels(bool tutorialCompleted) async {
+    if (_navigatingLevels || !mounted) return;
+    _navigatingLevels = true;
+    try {
+      await Navigator.of(context).push(
+        PageRouteBuilder<void>(
+          transitionDuration: const Duration(milliseconds: 140),
+          reverseTransitionDuration: const Duration(milliseconds: 110),
+          pageBuilder: (_, _, _) => tutorialCompleted
+              ? const LevelSelectScreen()
+              : const TutorialScreen(),
+          transitionsBuilder: (_, animation, _, child) => FadeTransition(
+            opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+            child: child,
+          ),
+        ),
+      );
+    } finally {
+      _navigatingLevels = false;
     }
   }
 
-  void _openLevels(ProgressState progress) {
-    if (!progress.tutorialCompleted) {
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => const TutorialScreen(),
+  Future<void> _openRapid() async {
+    if (_navigatingRapid || !mounted) return;
+    _navigatingRapid = true;
+    try {
+      ref.read(rapidProvider.notifier).startRapid();
+      await Navigator.of(context).push(
+        PageRouteBuilder<void>(
+          transitionDuration: const Duration(milliseconds: 140),
+          reverseTransitionDuration: const Duration(milliseconds: 110),
+          pageBuilder: (_, _, _) => const RapidScreen(),
+          transitionsBuilder: (_, animation, _, child) => FadeTransition(
+            opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+            child: child,
+          ),
         ),
       );
-    } else {
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => const LevelSelectScreen(),
-        ),
-      );
+    } finally {
+      _navigatingRapid = false;
     }
   }
 
-  void _openRapid() {
-    ref.read(rapidProvider.notifier).startRapid();
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const RapidScreen(),
-      ),
-    );
+  Future<void> _replayTutorial(bool darkMode) async {
+    if (_navigatingTutorial || !mounted) return;
+    _navigatingTutorial = true;
+    try {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (routeContext) {
+            void close() => Navigator.of(routeContext).pop();
+            return Scaffold(
+              body: ArrowBlitzTutorial(
+                night: darkMode,
+                onSkip: close,
+                onComplete: close,
+              ),
+            );
+          },
+        ),
+      );
+    } finally {
+      _navigatingTutorial = false;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final progress = ref.watch(progressProvider);
-    final settings = ref.watch(settingsProvider);
+    final unlockedLevel =
+        ref.watch(progressProvider.select((p) => p.unlockedLevel));
+    final rapidBestScore =
+        ref.watch(progressProvider.select((p) => p.rapidBestScore));
+    final tutorialCompleted =
+        ref.watch(progressProvider.select((p) => p.tutorialCompleted));
+    final soundEnabled =
+        ref.watch(settingsProvider.select((s) => s.soundEnabled));
+    final vibrationEnabled =
+        ref.watch(settingsProvider.select((s) => s.vibrationEnabled));
+    final darkMode = ref.watch(settingsProvider.select((s) => s.darkMode));
     final settingsController = ref.read(settingsProvider.notifier);
 
     return Scaffold(
       body: ArrowBlitzHome(
         key: const ValueKey('arrowblitz-home'),
-        night: settings.darkMode,
+        night: darkMode,
         modesBuilder: (context, goHome) => ArrowBlitzModes(
           onBack: goHome,
-          onLevels: () => _openLevels(progress),
+          onLevels: () => _openLevels(tutorialCompleted),
           onRapid: _openRapid,
-          rapidBest: progress.rapidBestScore,
+          rapidBest: rapidBestScore,
           totalLevels: ShapePack.count,
-          unlockedLevels: progress.unlockedLevel.clamp(0, ShapePack.count),
+          unlockedLevels: unlockedLevel.clamp(0, ShapePack.count),
           rapidSeconds: RapidController.initialSeconds,
-          night: settings.darkMode,
+          night: darkMode,
         ),
         profileBuilder: (context, goHome) => ArrowBlitzMe(
           onBack: goHome,
           playerName: 'Player',
-          currentLevel: progress.unlockedLevel.clamp(1, ShapePack.count),
+          currentLevel: unlockedLevel.clamp(1, ShapePack.count),
           totalLevels: ShapePack.count,
-          rapidBest: progress.rapidBestScore,
-          sound: settings.soundEnabled,
-          vibration: settings.vibrationEnabled,
-          darkMode: settings.darkMode,
+          rapidBest: rapidBestScore,
+          sound: soundEnabled,
+          vibration: vibrationEnabled,
+          darkMode: darkMode,
           onSound: settingsController.toggleSound,
           onVibration: settingsController.toggleVibration,
           onDarkMode: settingsController.toggleDarkMode,
-          onReplayTutorial: () {
-            Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (routeContext) {
-                  void close() => Navigator.of(routeContext).pop();
-                  return Scaffold(
-                    body: ArrowBlitzTutorial(
-                      night: settings.darkMode,
-                      onSkip: close,
-                      onComplete: close,
-                    ),
-                  );
-                },
-              ),
-            );
-          },
+          onReplayTutorial: () => _replayTutorial(darkMode),
         ),
       ),
     );

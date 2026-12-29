@@ -3,6 +3,7 @@ library arrowblitz_shapes;
 
 import 'dart:convert';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show Listenable, compute;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' as scheduler;
 import 'package:flutter/services.dart' show rootBundle;

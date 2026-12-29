@@ -8,15 +8,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants.dart';
 import '../../core/feedback_service.dart';
+import '../../game/flame_board_view.dart';
+import '../../logic/campaign_board.dart';
 import '../../logic/game_providers.dart';
-import '../../models/arrow.dart';
 import '../../models/game_state.dart';
-import '../../models/level.dart';
 import '../home/home_screen.dart';
 import '../result/result_screen.dart';
 
 /// Levels gameplay screen hosting [ArrowBlitzGame] with the precomputed
-/// 300-level [ShapeBoard] and [ShapeController].
+/// campaign pack and [FlameBoardView] renderer.
 class LevelsScreen extends ConsumerStatefulWidget {
   const LevelsScreen({super.key});
 
@@ -28,17 +28,31 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
   static ShapePack? _cachedPack;
 
   ShapeController? _board;
+  final _remaining = ValueNotifier<int>(0);
+  bool _hasHint = false;
+  late final AppLifecycleListener _lifecycle;
+  Timer? _saveTimer;
+  late final _prefs = ref.read(sharedPreferencesProvider);
   int? _loadedLevelId;
   Object? _loadError;
   bool _navigatedToResult = false;
   bool _completedOnce = false;
+  bool _drainingSaves = false;
+  final Map<int, Map<String, dynamic>?> _pendingSaves = {};
   Timer? _transitionTimer;
 
   @override
   void initState() {
     super.initState();
-    final initialId =
-        ref.read(levelsProvider).levelNumber.clamp(1, ShapePack.count);
+    _lifecycle = AppLifecycleListener(
+      onInactive: _flushSaves,
+      onHide: _flushSaves,
+      onPause: _flushSaves,
+    );
+    final initialId = ref
+        .read(levelsProvider)
+        .levelNumber
+        .clamp(1, ShapePack.count);
     final pack = _cachedPack;
     if (pack != null) {
       _initBoardWithPack(pack, initialId);
@@ -50,84 +64,56 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
   @override
   void dispose() {
     _transitionTimer?.cancel();
+    _lifecycle.dispose();
+    _flushSaves();
+    _remaining.dispose();
     _board?.dispose();
     super.dispose();
   }
 
   String _snapshotKey(int levelId) => 'levels/${ShapePack.version}/$levelId';
-  String _v2SnapshotKey(int levelId) =>
-      'levels/${ShapePack.earlier300}/$levelId';
-  String _legacySnapshotKey(int previousId) =>
-      'levels/${ShapePack.previousVersion}/$previousId';
-
-  bool _tryMigrateSnapshot({
-    required ShapePack pack,
-    required ShapeController controller,
-    required String sourceVersion,
-    required String sourceKey,
-    required int targetId,
-  }) {
-    final prefs = ref.read(sharedPreferencesProvider);
-    final oldRaw = prefs.getString(sourceKey);
-    if (oldRaw == null) return false;
-    try {
-      final decoded = jsonDecode(oldRaw);
-      if (decoded is Map<String, dynamic>) {
-        final migrated = ShapeSaveMap(sourceVersion).snapshot(pack, decoded);
-        if (migrated != null && controller.restore(migrated)) {
-          unawaited(
-            prefs.setString(_snapshotKey(targetId), jsonEncode(migrated)),
-          );
-          return true;
-        }
-      }
-    } catch (_) {
-      // Preserve old raw backup and open a clean board.
-    }
-    return false;
-  }
 
   void _initBoardWithPack(ShapePack pack, int safeId) {
     final shapeLevel = pack.level(safeId);
     final controller = ShapeController(shapeLevel);
-    final prefs = ref.read(sharedPreferencesProvider);
+    final prefs = _prefs;
     final raw = prefs.getString(_snapshotKey(safeId));
-    var restored = false;
     if (raw != null) {
       try {
         final decoded = jsonDecode(raw);
         if (decoded is Map<String, dynamic>) {
-          restored = controller.restore(decoded);
+          final migrated = ShapeSaveMap(ShapePack.version).snapshot(pack, decoded);
+          if (migrated != null) {
+            controller.restore(migrated);
+          }
         }
       } catch (_) {
         // Ignore malformed or mismatched snapshots and start fresh.
       }
     }
-    // Migrate sky-shapes-2 snapshots only for unchanged boards 51..300.
-    if (!restored && safeId > ShapePack.introCount) {
-      restored = _tryMigrateSnapshot(
-        pack: pack,
-        controller: controller,
-        sourceVersion: ShapePack.earlier300,
-        sourceKey: _v2SnapshotKey(safeId),
-        targetId: safeId,
-      );
-    }
-    // Migrate legacy sky-shapes-1 snapshot for levels 51..300 on demand.
-    if (!restored && shapeLevel.previousId != null) {
-      _tryMigrateSnapshot(
-        pack: pack,
-        controller: controller,
-        sourceVersion: ShapePack.previousVersion,
-        sourceKey: _legacySnapshotKey(shapeLevel.previousId!),
-        targetId: safeId,
-      );
+    // A completed snapshot from an interrupted old build is unplayable.
+    if (controller.cleared) {
+      controller.reset();
+      _clearSnapshot(safeId);
     }
     _board?.dispose();
     _board = controller;
+    _remaining.value = controller.remaining;
+    _hasHint = controller.hint != null;
+    controller.addListener(_updateHud);
     _loadedLevelId = safeId;
     _completedOnce = false;
     _navigatedToResult = false;
+  }
+
+  void _updateHud() {
+    final b = _board;
+    if (!mounted || b == null) return;
+    _remaining.value = b.remaining;
+    final hint = b.hint != null;
+    if (_hasHint != hint || b.cleared) {
+      setState(() => _hasHint = hint);
+    }
   }
 
   Future<void> _loadBoard(int levelId) async {
@@ -147,8 +133,10 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
       final pack = await ShapePack.load();
       _cachedPack = pack;
       if (!mounted) return;
-      final currentId =
-          ref.read(levelsProvider).levelNumber.clamp(1, ShapePack.count);
+      final currentId = ref
+          .read(levelsProvider)
+          .levelNumber
+          .clamp(1, ShapePack.count);
       if (currentId != safeId) return;
 
       setState(() {
@@ -163,13 +151,42 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
   }
 
   void _saveSnapshot(int levelId, ShapeController board) {
-    final prefs = ref.read(sharedPreferencesProvider);
-    unawaited(prefs.setString(_snapshotKey(levelId), jsonEncode(board.snapshot())));
+    // Capture an immutable snapshot immediately so overlapping exits never block
+    // the next tap or race out of order on disk.
+    if (board.cleared) return;
+    _pendingSaves[levelId] = board.snapshot();
+    // Coalesce rapid move bursts. Leave, background and clear flush now.
+    _saveTimer ??= Timer(const Duration(milliseconds: 120), _flushSaves);
   }
 
   void _clearSnapshot(int levelId) {
-    final prefs = ref.read(sharedPreferencesProvider);
-    unawaited(prefs.remove(_snapshotKey(levelId)));
+    _pendingSaves[levelId] = null;
+    _flushSaves();
+  }
+
+  void _flushSaves() {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    if (_pendingSaves.isNotEmpty) unawaited(_drainSaves());
+  }
+
+  Future<void> _drainSaves() async {
+    if (_drainingSaves) return;
+    _drainingSaves = true;
+    try {
+      final prefs = _prefs;
+      while (_pendingSaves.isNotEmpty) {
+        final levelId = _pendingSaves.keys.first;
+        final snap = _pendingSaves.remove(levelId);
+        if (snap == null) {
+          await prefs.remove(_snapshotKey(levelId));
+        } else {
+          await prefs.setString(_snapshotKey(levelId), jsonEncode(snap));
+        }
+      }
+    } finally {
+      _drainingSaves = false;
+    }
   }
 
   void _handleCleared(int levelId) {
@@ -180,58 +197,17 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
     _scheduleResultNavigation(isWin: true, levelNum: levelId);
   }
 
-  Level _shapeToPreviewLevel(ShapeLevel shape) {
-    final arrows = <Arrow>[];
-    for (var i = 0; i < shape.paths.length; i++) {
-      final path = shape.paths[i];
-      final cells = [
-        for (final p in path) GridCell(p ~/ shape.w, p % shape.w),
-      ];
-      final tail = cells[cells.length - 2];
-      final head = cells.last;
-      final dRow = head.row - tail.row;
-      final dCol = head.col - tail.col;
-      final dir = dCol == 1
-          ? ArrowDirection.right
-          : dCol == -1
-              ? ArrowDirection.left
-              : dRow == 1
-                  ? ArrowDirection.down
-                  : ArrowDirection.up;
-      arrows.add(
-        Arrow(
-          id: 'preview_${shape.id}_$i',
-          cells: cells,
-          direction: dir,
-          colorValue: 0xFF0B2A59,
-        ),
-      );
-    }
-
-    final playable = <GridCell>{
-      for (var p = 0; p < shape.mask.length; p++)
-        if (shape.tone(p) > 0) GridCell(p ~/ shape.w, p % shape.w),
-    };
-
-    return Level(
-      rows: shape.h,
-      columns: shape.w,
-      arrows: arrows,
-      playableCells: playable,
-    );
-  }
-
   void _scheduleResultNavigation({required bool isWin, required int levelNum}) {
     if (_navigatedToResult) return;
     _navigatedToResult = true;
-    final preview =
-        isWin && _board != null ? _shapeToPreviewLevel(_board!.level) : null;
+    if (!isWin) _clearSnapshot(levelNum);
+    final preview = isWin && _board != null
+        ? campaignBoard(_board!.level)
+        : null;
 
     _transitionTimer = Timer(const Duration(milliseconds: 360), () {
-      if (!mounted) return;
-      if (!isWin) {
-        _clearSnapshot(levelNum);
-      }
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final unlocked = ref.read(progressProvider).unlockedLevel;
       final nextLevel = isWin
           ? (levelNum < ShapePack.count ? levelNum + 1 : levelNum)
           : levelNum;
@@ -242,7 +218,7 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
             isWin: isWin,
             mode: GameMode.levels,
             score: levelNum,
-            bestScore: ref.read(progressProvider).unlockedLevel,
+            bestScore: unlocked,
             previewLevel: preview,
             onPrimaryAction: (resultContext, resultRef) {
               if (isWin && levelNum >= ShapePack.count) {
@@ -251,9 +227,7 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
               }
               resultRef.read(levelsProvider.notifier).startLevel(nextLevel);
               Navigator.of(resultContext).pushReplacement(
-                MaterialPageRoute<void>(
-                  builder: (_) => const LevelsScreen(),
-                ),
+                MaterialPageRoute<void>(builder: (_) => const LevelsScreen()),
               );
             },
           ),
@@ -320,6 +294,7 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
   }
 
   void _showSettings(BuildContext context) {
+    if (_navigatedToResult) return;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -370,60 +345,55 @@ class _LevelsScreenState extends ConsumerState<LevelsScreen> {
     }
 
     if (board == null || _loadedLevelId != gameState.levelNumber) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
+    final canInteract = gameState.lives > 0 && !board.cleared;
+    final canHint = gameState.hintsRemaining > 0 && canInteract && !_hasHint;
     return Scaffold(
-      body: ListenableBuilder(
-        listenable: board,
-        builder: (context, _) {
-          final canInteract = gameState.lives > 0 && !board.cleared;
-          final canHint =
-              gameState.hintsRemaining > 0 && canInteract && board.hint == null;
-
-          return ArrowBlitzGame(
-            grid: ShapeBoard(
-              key: ObjectKey(board),
-              controller: board,
-              night: isDark,
-              enabled: canInteract,
-              onCue: (cue) => ref.read(feedbackProvider).playShapeCue(cue),
-              onBlocked: (_) {
-                ref.read(levelsProvider.notifier).handleWrongTap();
-                if (ref.read(levelsProvider).lives > 0) {
-                  _saveSnapshot(gameState.levelNumber, board);
+      body: ArrowBlitzGame(
+        grid: FlameBoardView(
+          key: ObjectKey(board),
+          controller: board,
+          night: isDark,
+          enabled: gameState.lives > 0,
+          paused: ModalRoute.isCurrentOf(context) == false,
+          queueSafeFollowUp: true,
+          autoExitRed: true,
+          onCue: (cue) => ref.read(feedbackProvider).playShapeCue(cue),
+          onBlocked: (_) {
+            ref.read(levelsProvider.notifier).handleWrongTap();
+            if (ref.read(levelsProvider).lives > 0) {
+              _saveSnapshot(gameState.levelNumber, board);
+            }
+          },
+          onRemoved: (_) {
+            _saveSnapshot(gameState.levelNumber, board);
+          },
+          onCleared: () => _handleCleared(gameState.levelNumber),
+        ),
+        level: gameState.levelNumber,
+        arrows: board.remaining,
+        arrowCount: _remaining,
+        lives: gameState.lives,
+        maxLives: LevelsController.maxLives,
+        difficulty: board.level.difficulty,
+        hints: gameState.hintsRemaining,
+        onBack: () => Navigator.of(context).pop(),
+        onSettings: () => _showSettings(context),
+        onDifficulty: () => ref.read(levelsProvider.notifier).toggleGridLines(),
+        onHint: canHint
+            ? () {
+                if (board.requestHint()) {
+                  ref.read(levelsProvider.notifier).consumeHint();
                 }
-              },
-              onRemoved: (_) {
-                _saveSnapshot(gameState.levelNumber, board);
-              },
-              onCleared: () => _handleCleared(gameState.levelNumber),
-            ),
-            level: gameState.levelNumber,
-            arrows: board.remaining,
-            lives: gameState.lives,
-            maxLives: LevelsController.maxLives,
-            difficulty: board.level.difficulty,
-            hints: gameState.hintsRemaining,
-            onBack: () => Navigator.of(context).pop(),
-            onSettings: () => _showSettings(context),
-            onDifficulty: () =>
-                ref.read(levelsProvider.notifier).toggleGridLines(),
-            onHint: canHint
-                ? () {
-                    if (board.requestHint()) {
-                      ref.read(levelsProvider.notifier).consumeHint();
-                    }
-                  }
-                : null,
-            onWatchAdForHint:
-                canInteract ? () => _showRewardedHintAd(context, board) : null,
-            night: isDark,
-            boardColor: isDark ? AppColors.darkSurface : Colors.white,
-          );
-        },
+              }
+            : null,
+        onWatchAdForHint: canInteract
+            ? () => _showRewardedHintAd(context, board)
+            : null,
+        night: isDark,
+        boardColor: isDark ? AppColors.darkSurface : Colors.white,
       ),
     );
   }

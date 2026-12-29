@@ -1,137 +1,222 @@
 {
-  "verified": 300,
-  "distinctMasks": 300,
-  "openings1": 194,
-  "openings2": 56,
-  "minLayers": 3,
-  "peakLayers": 125,
-  "arrows": 39230,
-  "cells": 153499,
-  "minArrows": 10,
-  "maxArrows": 253,
-  "longest": 7,
-  "bent": 29095,
-  "percentBends": 74.17,
-  "doubles": 10675,
-  "lengths": {
-    "2": 7367,
-    "3": 6464,
-    "4": 11176,
-    "5": 10861,
-    "6": 3170,
-    "7": 192
-  },
-  "originalBoardsUnchanged": 250,
-  "newArrows": 2262,
-  "newCells": 9288,
-  "bands": [
+  "version": "sky-shapes-5",
+  "uniqueBoards": 300,
+  "uniqueSilhouettes": 218,
+  "rectangles": 82,
+  "arrows": 29651,
+  "cells": 126676,
+  "bent": 24519,
+  "maxArrowCells": 6,
+  "first100MaxEqualDirectionInAny4x4": 2,
+  "first50MaxEqualDirectionInSixCells": 2,
+  "maxEqualDirectionInAny3x3": 2,
+  "maxEqualDirectionInAny4x4Corner": 2,
+  "maxHeadsIn3x3CornerOrSmaller": 2,
+  "maxSingleDirectionFromStart": 2,
+  "maxConsecutiveSameDirectionInGuide": 2,
+  "maxDirectionShare": 0.3333333333333333,
+  "guideReplays": 300,
+  "randomReplays": 1200,
+  "tiers": [
     {
-      "first": 1,
-      "last": 10,
+      "from": 1,
+      "to": 2,
+      "difficulty": "Easy",
+      "grid": 2,
+      "shapes": 0,
+      "arrows": [
+        4,
+        6
+      ],
+      "openings": [
+        4,
+        6
+      ],
+      "layers": [
+        1,
+        1
+      ],
+      "avgLayers": 1
+    },
+    {
+      "from": 3,
+      "to": 3,
+      "difficulty": "Easy",
+      "grid": 1,
+      "shapes": 0,
       "arrows": [
         10,
-        22
+        10
       ],
-      "openingMoves": [
-        5,
+      "openings": [
+        6,
         6
+      ],
+      "layers": [
+        2,
+        2
+      ],
+      "avgLayers": 2
+    },
+    {
+      "from": 4,
+      "to": 7,
+      "difficulty": "Easy",
+      "grid": 4,
+      "shapes": 0,
+      "arrows": [
+        19,
+        30
+      ],
+      "openings": [
+        8,
+        8
       ],
       "layers": [
         3,
-        7
-      ],
-      "meanArrows": 16,
-      "meanLayers": 5.1
-    },
-    {
-      "first": 11,
-      "last": 20,
-      "arrows": [
-        23,
-        37
-      ],
-      "openingMoves": [
-        5,
         6
       ],
-      "layers": [
+      "avgLayers": 4.25
+    },
+    {
+      "from": 8,
+      "to": 50,
+      "difficulty": "Easy+",
+      "grid": 0,
+      "shapes": 43,
+      "arrows": [
+        28,
+        45
+      ],
+      "openings": [
         7,
-        10
-      ],
-      "meanArrows": 29.9,
-      "meanLayers": 8.5
-    },
-    {
-      "first": 21,
-      "last": 30,
-      "arrows": [
-        38,
-        53
-      ],
-      "openingMoves": [
-        5,
-        6
+        8
       ],
       "layers": [
-        10,
-        14
+        5,
+        9
       ],
-      "meanArrows": 45.9,
-      "meanLayers": 11.9
+      "avgLayers": 6.81
     },
     {
-      "first": 31,
-      "last": 40,
+      "from": 51,
+      "to": 100,
+      "difficulty": "Intermediate",
+      "grid": 15,
+      "shapes": 35,
       "arrows": [
-        54,
+        45,
         64
       ],
-      "openingMoves": [
+      "openings": [
         4,
-        7
+        5
       ],
       "layers": [
-        14,
-        20
+        12,
+        22
       ],
-      "meanArrows": 58.8,
-      "meanLayers": 16.9
+      "avgLayers": 17.32
     },
     {
-      "first": 41,
-      "last": 50,
+      "from": 101,
+      "to": 150,
+      "difficulty": "Challenging",
+      "grid": 15,
+      "shapes": 35,
       "arrows": [
-        66,
-        87
+        64,
+        96
       ],
-      "openingMoves": [
+      "openings": [
         3,
         5
       ],
       "layers": [
-        20,
+        19,
         32
       ],
-      "meanArrows": 75.6,
-      "meanLayers": 25.1
+      "avgLayers": 25.18
     },
     {
-      "first": 51,
-      "last": 300,
+      "from": 151,
+      "to": 200,
+      "difficulty": "Hard",
+      "grid": 15,
+      "shapes": 35,
       "arrows": [
-        71,
-        253
+        88,
+        124
       ],
-      "openingMoves": [
-        1,
-        2
+      "openings": [
+        2,
+        4
       ],
       "layers": [
-        37,
-        125
+        30,
+        49
       ],
-      "meanArrows": 147.87,
-      "meanLayers": 72.5
+      "avgLayers": 37.34
+    },
+    {
+      "from": 201,
+      "to": 250,
+      "difficulty": "Expert",
+      "grid": 15,
+      "shapes": 35,
+      "arrows": [
+        120,
+        155
+      ],
+      "openings": [
+        2,
+        4
+      ],
+      "layers": [
+        42,
+        63
+      ],
+      "avgLayers": 51.68
+    },
+    {
+      "from": 251,
+      "to": 280,
+      "difficulty": "Master",
+      "grid": 9,
+      "shapes": 21,
+      "arrows": [
+        151,
+        187
+      ],
+      "openings": [
+        1,
+        4
+      ],
+      "layers": [
+        57,
+        77
+      ],
+      "avgLayers": 67.97
+    },
+    {
+      "from": 281,
+      "to": 300,
+      "difficulty": "Extreme",
+      "grid": 6,
+      "shapes": 14,
+      "arrows": [
+        184,
+        232
+      ],
+      "openings": [
+        1,
+        4
+      ],
+      "layers": [
+        80,
+        115
+      ],
+      "avgLayers": 88.8
     }
   ]
 }

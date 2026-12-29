@@ -26,8 +26,9 @@ class RapidPack {
       }
       return level;
     });
-    if (result.length != 250)
+    if (result.length != 250) {
       throw const FormatException('Expected 250 Rapid boards');
+    }
     return RapidPack._(List.unmodifiable(result));
   }
 

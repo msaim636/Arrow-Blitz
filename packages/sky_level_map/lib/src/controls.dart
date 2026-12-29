@@ -41,10 +41,9 @@ class _TextArt extends StatelessWidget {
                   style: style.copyWith(
                     foreground: Paint()
                       ..color = shadow
-                      ..maskFilter = MaskFilter.blur(BlurStyle.normal, dy * .44)
                       ..style = PaintingStyle.stroke
                       ..strokeJoin = StrokeJoin.round
-                      ..strokeWidth = weight + dy * .6,
+                      ..strokeWidth = weight + dy * .45,
                   ),
                 )),
           Text(caption,
@@ -133,9 +132,10 @@ class _PressTargetState extends State<_PressTarget> {
           onTap: tap,
           child: AnimatedScale(
             scale: enabled && _pressed ? .955 : 1,
-            duration: MediaQuery.of(context).disableAnimations
+            duration: (_pressed || MediaQuery.disableAnimationsOf(context))
                 ? Duration.zero
-                : const Duration(milliseconds: 90),
+                : const Duration(milliseconds: 40),
+            curve: Curves.easeOut,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 border: _focus

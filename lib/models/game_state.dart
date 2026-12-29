@@ -10,8 +10,9 @@ class GameState {
     required this.lives,
     required this.timeSeconds,
     required this.boardCount,
-    required this.level,
-    this.initialLevel,
+    Level? level,
+    this._initialLevel,
+    this.levelFactory,
     this.levelNumber = 1,
     this.difficulty = 'Easy',
     this.hintsRemaining = 3,
@@ -20,14 +21,20 @@ class GameState {
     this.redArrowIds = const {},
     this.isPaused = false,
     this.isLoading = false,
-  });
+  }) : assert(level != null || levelFactory != null),
+       _level = level;
 
   final GameMode mode;
   final int lives;
   final int timeSeconds;
   final int boardCount;
-  final Level level;
-  final Level? initialLevel;
+  // Only the legacy rectangular controller API needs a generated campaign
+  // level. HUD-only updates must never trigger this work.
+  final Level? _level;
+  final Level? _initialLevel;
+  final Level Function()? levelFactory;
+  Level get level => _level ?? levelFactory!();
+  Level? get initialLevel => _initialLevel ?? levelFactory?.call();
   final int levelNumber;
   final String difficulty;
   final int hintsRemaining;
@@ -65,8 +72,9 @@ class GameState {
       lives: lives ?? this.lives,
       timeSeconds: timeSeconds ?? this.timeSeconds,
       boardCount: boardCount ?? this.boardCount,
-      level: level ?? this.level,
-      initialLevel: initialLevel ?? this.initialLevel,
+      level: level ?? _level,
+      initialLevel: initialLevel ?? _initialLevel,
+      levelFactory: levelFactory,
       levelNumber: levelNumber ?? this.levelNumber,
       difficulty: difficulty ?? this.difficulty,
       hintsRemaining: hintsRemaining ?? this.hintsRemaining,

@@ -8,6 +8,7 @@ class ArrowBlitzGame extends StatelessWidget {
     required this.grid,
     required this.level,
     required this.arrows,
+    this.arrowCount,
     required this.lives,
     required this.difficulty,
     required this.hints,
@@ -23,6 +24,7 @@ class ArrowBlitzGame extends StatelessWidget {
         assert(arrows >= 0 && hints >= 0);
 
   final Widget grid;
+  final ValueListenable<int>? arrowCount;
   final int level, arrows, lives, maxLives, hints;
   final String difficulty;
   final VoidCallback onBack, onSettings, onDifficulty;
@@ -60,9 +62,11 @@ class ArrowBlitzGame extends StatelessWidget {
                         Expanded(
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-                            child: SizedBox.expand(
-                              key: const ValueKey('ab-board'),
-                              child: grid,
+                            child: RepaintBoundary(
+                              child: SizedBox.expand(
+                                key: const ValueKey('ab-board'),
+                                child: grid,
+                              ),
                             ),
                           ),
                         ),
@@ -125,18 +129,13 @@ class ArrowBlitzGame extends StatelessWidget {
                           color: const Color(0x330861c8),
                         ),
                         const SizedBox(width: 10),
-                        Semantics(
-                          label: '$arrows arrows',
-                          excludeSemantics: true,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const _Sprite(_Symbol.turn, 21),
-                              const SizedBox(width: 5),
-                              _text('$arrows', 19, title: true),
-                            ],
+                        if (arrowCount == null)
+                          _counter(arrows)
+                        else
+                          ValueListenableBuilder<int>(
+                            valueListenable: arrowCount!,
+                            builder: (_, count, child) => _counter(count),
                           ),
-                        ),
                         const SizedBox(width: 11),
                         Container(
                           width: 1.6,
@@ -181,6 +180,16 @@ class ArrowBlitzGame extends StatelessWidget {
           ),
         ],
       );
+
+  Widget _counter(int count) => Semantics(
+    label: '$count arrows',
+    excludeSemantics: true,
+    child: Row(mainAxisSize: MainAxisSize.min, children: [
+      const _Sprite(_Symbol.turn, 21),
+      const SizedBox(width: 5),
+      _text('$count', 19, title: true),
+    ]),
+  );
 
   Widget _difficultyChip() => _Tap(
         key: const ValueKey('ab-difficulty'),

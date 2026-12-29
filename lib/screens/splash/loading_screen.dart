@@ -27,7 +27,7 @@ class _LoadingScreenState extends ConsumerState<LoadingScreen>
     duration: const Duration(milliseconds: 1450),
   );
 
-  double _progress = 0.08;
+  final ValueNotifier<double> _progress = ValueNotifier<double>(0.08);
   bool _navigated = false;
 
   @override
@@ -36,8 +36,8 @@ class _LoadingScreenState extends ConsumerState<LoadingScreen>
     _barController.addListener(() {
       if (!mounted) return;
       final animated = _barController.value;
-      if (animated > _progress) {
-        setState(() => _progress = animated);
+      if (animated > _progress.value) {
+        _progress.value = animated;
       }
     });
     _barController.forward();
@@ -49,25 +49,25 @@ class _LoadingScreenState extends ConsumerState<LoadingScreen>
   @override
   void dispose() {
     _barController.dispose();
+    _progress.dispose();
     super.dispose();
   }
 
   Future<void> _bootstrap() async {
+    // Kick off optional audio warm-up without blocking first interaction.
+    unawaited(ref.read(feedbackProvider).warmUp().catchError((_) {}));
     final tasks = <Future<void>>[
       ShapePack.load().then((_) {}).catchError((_) {}),
-      ref.read(feedbackProvider).warmUp().catchError((_) {}),
-      if (mounted) precacheArrowBlitz(context).catchError((_) {}),
-      Future<void>.delayed(const Duration(milliseconds: 1250)),
+      if (mounted) precacheArrowBlitzMenu(context).catchError((_) {}),
     ];
     await Future.wait(tasks);
     if (!mounted || _navigated) return;
-    setState(() => _progress = 1.0);
-    await Future<void>.delayed(const Duration(milliseconds: 180));
-    if (!mounted || _navigated) return;
+    _progress.value = 1.0;
+    _barController.stop();
     _navigated = true;
     await Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 360),
+        transitionDuration: const Duration(milliseconds: 180),
         pageBuilder: (_, _, _) => const HomeScreen(),
         transitionsBuilder: (_, animation, _, child) => FadeTransition(
           opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
@@ -99,12 +99,14 @@ class _LoadingScreenState extends ConsumerState<LoadingScreen>
               ),
             ),
           ),
-          const Image(
-            image: AssetImage('assets/clouds.png', package: 'arrowblitz_ui'),
-            fit: BoxFit.cover,
-            alignment: Alignment.center,
-            filterQuality: FilterQuality.high,
-            excludeFromSemantics: true,
+          const RepaintBoundary(
+            child: Image(
+              image: AssetImage('assets/clouds.png', package: 'arrowblitz_ui'),
+              fit: BoxFit.cover,
+              alignment: Alignment.center,
+              filterQuality: FilterQuality.medium,
+              excludeFromSemantics: true,
+            ),
           ),
           if (isDark) const ColoredBox(color: Color(0x88082050)),
           // Soft top-left sun glow
@@ -173,10 +175,13 @@ class _LoadingScreenState extends ConsumerState<LoadingScreen>
                       _OutlinedLogo(unit: unit),
                       const Spacer(flex: 2),
                       // Glossy white-lipped blue/gold loading bar
-                      _GlossyLoadingBar(
-                        progress: _progress.clamp(0.0, 1.0),
-                        width: 266 * unit,
-                        height: 26 * unit,
+                      ValueListenableBuilder<double>(
+                        valueListenable: _progress,
+                        builder: (context, value, _) => _GlossyLoadingBar(
+                          progress: value.clamp(0.0, 1.0),
+                          width: 266 * unit,
+                          height: 26 * unit,
+                        ),
                       ),
                       SizedBox(height: 14 * unit),
                       // 3D "Loading..." label
